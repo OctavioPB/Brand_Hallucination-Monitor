@@ -9,6 +9,7 @@ from typing import Annotated
 
 import structlog
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from fastapi.responses import Response
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -272,8 +273,8 @@ async def brand_wizard(
 # POST /api/v1/onboarding/tour-complete — mark product tour done
 # ---------------------------------------------------------------------------
 
-@router.post("/tour-complete", status_code=status.HTTP_204_NO_CONTENT)
-async def tour_complete(org_ctx: OrgContextDep, db: DbDep) -> None:
+@router.post("/tour-complete")
+async def tour_complete(org_ctx: OrgContextDep, db: DbDep) -> Response:
     result = await db.execute(
         select(OnboardingStateORM).where(
             OnboardingStateORM.organization_id == org_ctx.organization_id
@@ -285,6 +286,7 @@ async def tour_complete(org_ctx: OrgContextDep, db: DbDep) -> None:
         if state.current_step == "scan_triggered":
             state.current_step = "tour_completed"
         await db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 # ---------------------------------------------------------------------------
@@ -444,12 +446,12 @@ async def demo_access(db: DbDep) -> dict[str, str]:
 # POST /api/v1/onboarding/nps — submit NPS score
 # ---------------------------------------------------------------------------
 
-@router.post("/nps", status_code=status.HTTP_204_NO_CONTENT)
+@router.post("/nps")
 async def submit_nps(
     payload: NpsSubmitRequest,
     org_ctx: OrgContextDep,
     db: DbDep,
-) -> None:
+) -> Response:
     nps = NpsResponseORM(
         organization_id=org_ctx.organization_id,
         score=payload.score,
@@ -459,6 +461,7 @@ async def submit_nps(
     db.add(nps)
     await db.commit()
     logger.info("NPS submitted", org_id=org_ctx.organization_id, score=payload.score)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 # ---------------------------------------------------------------------------

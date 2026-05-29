@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import structlog
 from fastapi import APIRouter, HTTPException, status
+from fastapi.responses import Response
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Annotated
@@ -33,7 +34,6 @@ DbDep = Annotated[AsyncSession, Depends(get_db)]
 
 @router.delete(
     "/{org_id}",
-    status_code=status.HTTP_204_NO_CONTENT,
     dependencies=[require_role("admin")],
     summary="GDPR data deletion — cascades all organization data",
 )
@@ -41,7 +41,7 @@ async def delete_organization(
     org_id: str,
     org_ctx: OrgContextDep,
     db: DbDep,
-) -> None:
+) -> Response:
     """Permanently delete all data for an organization.
 
     Enforces org isolation: callers can only delete their own organization.
@@ -117,6 +117,7 @@ async def delete_organization(
         org_id=org_id,
         brand_count=len(brand_ids),
     )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
     # Best-effort Qdrant + Neo4j cleanup (non-blocking)
     await _delete_vector_data(org_id, brand_ids)

@@ -7,6 +7,7 @@ from typing import Annotated
 
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -109,14 +110,13 @@ async def list_api_keys(org_ctx: OrgContextDep, db: DbDep) -> list[ApiKeyRespons
 
 @router.delete(
     "/api-keys/{key_id}",
-    status_code=status.HTTP_204_NO_CONTENT,
     dependencies=[require_role("admin")],
 )
 async def revoke_api_key(
     key_id: uuid.UUID,
     org_ctx: OrgContextDep,
     db: DbDep,
-) -> None:
+) -> Response:
     """Revoke (deactivate) an API key. Org isolation: can only revoke own org's keys."""
     result = await db.execute(
         select(ApiKeyORM).where(
@@ -130,3 +130,4 @@ async def revoke_api_key(
 
     api_key.is_active = False
     await db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

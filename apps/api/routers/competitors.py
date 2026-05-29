@@ -6,6 +6,7 @@ from typing import Annotated
 
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -99,16 +100,13 @@ async def add_competitor(
 # DELETE /api/v1/brands/{brand_id}/competitors/{competitor_id}
 # ---------------------------------------------------------------------------
 
-@router.delete(
-    "/{brand_id}/competitors/{competitor_id}",
-    status_code=status.HTTP_204_NO_CONTENT,
-)
+@router.delete("/{brand_id}/competitors/{competitor_id}")
 async def remove_competitor(
     brand_id: uuid.UUID,
     competitor_id: uuid.UUID,
     org_ctx: OrgContextDep,
     db: DbDep,
-) -> None:
+) -> Response:
     """Remove a competitor from monitoring."""
     await _get_brand_or_404(brand_id, org_ctx, db)
 
@@ -124,3 +122,4 @@ async def remove_competitor(
 
     await db.delete(competitor)
     await db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

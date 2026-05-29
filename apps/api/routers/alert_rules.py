@@ -6,6 +6,7 @@ from typing import Annotated
 
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import Response
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -231,12 +232,12 @@ async def update_alert_rule(
 # DELETE /api/v1/alert-rules/{rule_id}
 # ---------------------------------------------------------------------------
 
-@router.delete("/{rule_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete("/{rule_id}")
 async def delete_alert_rule(
     rule_id: uuid.UUID,
     org_ctx: OrgContextDep,
     db: DbDep,
-) -> None:
+) -> Response:
     result = await db.execute(
         select(AlertRuleORM).where(
             AlertRuleORM.id == rule_id,
@@ -250,6 +251,7 @@ async def delete_alert_rule(
     await db.delete(rule)
     await db.commit()
     logger.info("Alert rule deleted", rule_id=str(rule_id), org_id=org_ctx.organization_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 # ---------------------------------------------------------------------------
