@@ -65,9 +65,9 @@ Full SOC 2 Type II audit is planned for post-beta (Q4 2026).
 |---|---|---|
 | Multi-factor authentication | ❌ Missing | Supabase magic-link auth; no TOTP/WebAuthn yet |
 | Role-based access control | ✅ Done | admin / analyst / viewer roles enforced via API keys |
-| Principle of least privilege | ✅ Done | Per-org RLS in all DB queries |
+| Principle of least privilege | ⚠️ Partial | Per-org filter in application queries; no PostgreSQL RLS as a second line |
 | Access logs | ✅ Done | structlog JSON logs; Sentry for errors |
-| API key hashing | ✅ Done | bcrypt at rest; raw key shown once |
+| API key hashing | ✅ Done | SHA-256 of a 256-bit random key; raw key shown once |
 | GDPR right to erasure | ✅ Done | `DELETE /api/v1/organizations/{id}` |
 
 **Gap actions:**

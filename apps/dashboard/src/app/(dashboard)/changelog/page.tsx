@@ -71,7 +71,7 @@ const CHANGELOG: ChangelogEntry[] = [
     type: "feature",
     title: "Multi-tenant dashboard MVP",
     description:
-      "Interactive vector map (t-SNE scatter plot). SPS score cards. Hallucination feed. Competitor benchmark table. Full API layer with per-org RLS.",
+      "Interactive vector map (t-SNE scatter plot). SPS score cards. Hallucination feed. Competitor benchmark table. Full API layer with per-org query filtering.",
   },
 ];
 

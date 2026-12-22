@@ -254,7 +254,7 @@ function EngineeringView() {
                 ["LLM probing",   "GPT · Gemini · Claude (configurable)",  "Structured brand perception probe queries"],
                 ["Frontend",      "Next.js 14 (App Router)",                 "Dashboard — React Server Components, TanStack Query v5"],
                 ["Orchestration", "Apache Airflow 2.9",                      "Scheduled vector ETL DAGs"],
-                ["Auth",          "Per-org API keys (X-API-Key)",            "PBKDF2-HMAC-SHA256 hashed, scoped per organization"],
+                ["Auth",          "Per-org API keys (X-API-Key)",            "SHA-256 hashed, scoped per organization"],
               ].map(([layer, tech, role], i) => (
                 <tr key={layer} style={{ backgroundColor: i % 2 === 0 ? t.colors.white : t.colors.primary10 }}>
                   <td style={{ padding: "12px 20px", fontFamily: t.typography.fontBody, fontSize: 11, color: t.colors.mid, letterSpacing: "1px", textTransform: "uppercase", whiteSpace: "nowrap" }}>{layer}</td>
@@ -275,7 +275,7 @@ function EngineeringView() {
             { label: "SSE streaming",
               content: "GET /api/v1/brands/{id}/scores/stream\n\nPushes score updates in real time as each scan job completes. Clients receive JSON events:\n{ cluster, sps, delta, timestamp }\nConnection kept alive with 30-second heartbeats." },
             { label: "Authentication",
-              content: "Tenant requests: X-API-Key: hk_...\nScoped per organization. Keys stored as PBKDF2-HMAC-SHA256 hashes with random 32-byte salt.\n\nAdmin endpoints: X-Admin-Secret header. Separate auth flow — not part of the per-org key system." },
+              content: "Tenant requests: X-API-Key: hk_...\nScoped per organization. Keys are 256-bit random values, stored as SHA-256 hashes.\n\nAdmin endpoints: X-Admin-Secret header. Separate auth flow — not part of the per-org key system." },
             { label: "Rate limiting",
               content: "Sliding window per org, configurable per plan tier. State stored in Redis.\n\nResponse headers:\nX-RateLimit-Limit\nX-RateLimit-Remaining\nX-RateLimit-Reset" },
           ].map(({ label, content }) => (

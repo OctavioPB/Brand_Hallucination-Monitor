@@ -4,8 +4,8 @@
 
 ## Security
 
-- API keys stored as **PBKDF2-HMAC-SHA256 hashes** with a random 32-byte salt; the raw value is returned once at creation and never persisted
-- Strict **per-org row isolation** — all queries are scoped by `organization_id`
+- API keys stored as **SHA-256 hashes** of 256-bit random values; the raw value is returned once at creation and never persisted
+- **Per-org isolation in the application** — API queries filter by `organization_id`. PostgreSQL Row-Level Security is **not** enabled, so a query that omits the filter is not caught by the database
 - **GDPR right to erasure** — `DELETE /api/v1/organizations/{id}` cascades all data including Qdrant vectors and Neo4j nodes
 - **Security headers** — full CSP, HSTS (production), X-Frame-Options DENY, Permissions-Policy
 - **Circuit breakers** on all external API calls (OpenAI, Resend) — prevents cascade failures

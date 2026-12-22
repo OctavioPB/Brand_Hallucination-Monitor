@@ -12,7 +12,7 @@ export default function PrivacyPage() {
         Privacy Policy
       </h1>
       <p style={{ fontFamily: brandTokens.typography.fontBody, fontSize: 12, color: brandTokens.colors.mid, marginBottom: 40 }}>
-        Last updated: 15 May 2026 · Effective: 15 May 2026
+        Last updated: 22 December 2026 · Effective: 22 December 2026
       </p>
 
       <ProseSection title="1. Controller">
@@ -48,7 +48,8 @@ export default function PrivacyPage() {
           </thead>
           <tbody>
             {[
-              ["OpenAI", "Embedding generation, LLM probing", "US"],
+              ["OpenAI", "Embedding generation, LLM probing, checking answers against your brand facts", "US"],
+              ["Anthropic (Claude)", "Weekly deep probing", "US"],
               ["Google (Gemini)", "Weekly deep probing", "US"],
               ["Resend", "Transactional email delivery", "US"],
               ["PostHog", "Product analytics (anonymised)", "EU (cloud.posthog.com)"],
@@ -69,7 +70,7 @@ export default function PrivacyPage() {
       </ProseSection>
 
       <ProseSection title="6. Security">
-        <p>Data in transit is encrypted with TLS 1.3. Data at rest is encrypted with AES-256. We enforce strict per-organisation data isolation (Row Level Security) — one customer cannot access another&apos;s data. API keys are stored as bcrypt hashes and the raw value is shown only once at creation.</p>
+        <p>Data in transit is encrypted with TLS. Data at rest is encrypted by our hosting provider. Customers are separated in the application: every request is tied to one organisation, and its queries return only that organisation&apos;s data. API keys are stored as SHA-256 hashes and the raw value is shown only once at creation.</p>
       </ProseSection>
 
       <ProseSection title="7. Your rights (GDPR)">
