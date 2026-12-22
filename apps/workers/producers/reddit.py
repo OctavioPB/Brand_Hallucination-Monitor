@@ -14,6 +14,7 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from typing import Any
 
 import structlog
 
@@ -41,12 +42,12 @@ class RedditProducer(BaseProducer):
 
     source_type = SourceType.REDDIT
 
-    def __init__(self, config: RedditProducerConfig, **kwargs: object) -> None:  # type: ignore[override]
+    def __init__(self, config: RedditProducerConfig, **kwargs: object) -> None:
         super().__init__(config, **kwargs)  # type: ignore[arg-type]
         self._reddit_config: RedditProducerConfig = config
         self._reddit = self._build_reddit_client()
 
-    def _build_reddit_client(self) -> object | None:
+    def _build_reddit_client(self) -> Any:
         cfg = self._reddit_config
         if not (cfg.client_id and cfg.client_secret):
             logger.info("Reddit credentials not configured — using public JSON API")
@@ -72,7 +73,7 @@ class RedditProducer(BaseProducer):
                 self._fetch_via_public_api(subreddit)
 
     def _fetch_via_praw(self, subreddit_name: str) -> None:
-        reddit = self._reddit  # type: ignore[union-attr]
+        reddit = self._reddit
         log = logger.bind(subreddit=subreddit_name, brand=self.config.brand_name)
         try:
             subreddit = reddit.subreddit(subreddit_name)

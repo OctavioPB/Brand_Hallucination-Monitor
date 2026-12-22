@@ -67,10 +67,10 @@ class BaseConsumer(abc.ABC):
                 msg = self._consumer.poll(_POLL_TIMEOUT_MS)
                 if msg is None:
                     break
-                if msg.error():
-                    if msg.error().code() == -191:  # PARTITION_EOF
+                if error := msg.error():
+                    if error.code() == -191:  # PARTITION_EOF
                         break
-                    log.error("Consumer poll error", error=str(msg.error()))
+                    log.error("Consumer poll error", error=str(error))
                     break
                 self._handle_message(msg)
                 count += 1
@@ -101,7 +101,7 @@ class BaseConsumer(abc.ABC):
             self.process_message(event, msg)
         except Exception as exc:
             logger.error("Message processing failed — routing to DLQ", error=str(exc))
-            send_to_dlq(self._producer, msg.topic(), raw_value, reason=str(exc))
+            send_to_dlq(self._producer, msg.topic() or "unknown", raw_value, reason=str(exc))
             self._failed += 1
 
     @abc.abstractmethod

@@ -117,7 +117,7 @@ class EmbeddingService:
         if self._cost_guard is not None and self._org_id:
             estimated_tokens = sum(math.ceil(len(t) / 4) for t in texts_to_embed)
             estimated_cost = float(
-                (_COST_PER_MILLION_TOKENS * (estimated_tokens / 1_000_000))
+                (_COST_PER_MILLION_TOKENS * estimated_tokens / 1_000_000)
             )
             try:
                 self._cost_guard.check_budget(self._org_id, estimated_cost)

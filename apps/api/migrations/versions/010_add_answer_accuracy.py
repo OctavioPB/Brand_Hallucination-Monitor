@@ -9,6 +9,8 @@ Revises: 009
 
 from __future__ import annotations
 
+from typing import Any
+
 import sqlalchemy as sa
 from alembic import op
 
@@ -20,13 +22,13 @@ depends_on = None
 _UUID_RE = "[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
 
 
-def _id() -> sa.Column:
+def _id() -> sa.Column[Any]:
     return sa.Column(
         "id", sa.UUID(as_uuid=True), primary_key=True, server_default=sa.text("gen_random_uuid()")
     )
 
 
-def _owned() -> list[sa.Column]:
+def _owned() -> list[sa.Column[Any]]:
     return [
         _id(),
         sa.Column("organization_id", sa.String(128), nullable=False),

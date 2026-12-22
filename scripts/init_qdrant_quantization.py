@@ -18,6 +18,7 @@ from typing import Any
 
 def _build_client() -> Any:
     from qdrant_client import QdrantClient
+
     from apps.api.config import get_settings
 
     settings = get_settings()
@@ -32,7 +33,6 @@ def enable_quantization(dry_run: bool = False) -> None:
     """Enable ScalarQuantization on all existing collections."""
     from qdrant_client.http.models import (
         OptimizersConfigDiff,
-        QuantizationConfig,
         ScalarQuantization,
         ScalarQuantizationConfig,
         ScalarType,
@@ -61,7 +61,7 @@ def enable_quantization(dry_run: bool = False) -> None:
 
         client.update_collection(
             collection_name=name,
-            quantization_config=QuantizationConfig(
+            quantization_config=ScalarQuantization(
                 scalar=ScalarQuantizationConfig(
                     type=ScalarType.INT8,
                     quantile=0.99,  # preserve 99th-percentile range; avoids clipping outliers

@@ -14,6 +14,7 @@ from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -57,7 +58,7 @@ def main() -> int:
     lines = args.cases.read_text(encoding="utf-8").splitlines()
     cases = [json.loads(line) for line in lines if line.strip()]
 
-    def check(case: dict) -> tuple[set[str], str]:
+    def check(case: dict[str, Any]) -> tuple[set[str], str]:
         result = verify_answer(
             case["answer"], subject="AcmeCorp", facts=MANIFEST.all_facts(),
             competitors=MANIFEST.competitor_list, client=client, judge_model=args.judge,

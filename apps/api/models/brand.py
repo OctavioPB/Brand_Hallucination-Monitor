@@ -3,7 +3,7 @@
 import hashlib
 import uuid
 from datetime import date, datetime
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import DateTime, String
@@ -27,10 +27,10 @@ class BrandORM(Base):
     organization_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
     name: Mapped[str] = mapped_column(String(256), nullable=False)
     slug: Mapped[str] = mapped_column(String(128), nullable=False, unique=True, index=True)
-    manifest: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    manifest: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
-    competitors: Mapped[list["CompetitorORM"]] = relationship(  # type: ignore[name-defined]
+    competitors: Mapped[list["CompetitorORM"]] = relationship(
         "CompetitorORM", back_populates="brand", cascade="all, delete-orphan"
     )
     updated_at: Mapped[datetime] = mapped_column(

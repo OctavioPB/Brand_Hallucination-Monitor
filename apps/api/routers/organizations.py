@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from typing import Annotated
 
 import structlog
@@ -159,7 +160,7 @@ async def delete_organization(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-async def _delete_vector_data(org_id: str, brand_ids: list) -> None:
+async def _delete_vector_data(org_id: str, brand_ids: list[uuid.UUID]) -> None:
     """Best-effort deletion of Qdrant points and Neo4j nodes for an org."""
     try:
         from qdrant_client import AsyncQdrantClient

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Any
 
 import structlog
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
@@ -105,7 +105,7 @@ class NpsSubmitRequest(BaseModel):
 class FeatureFlagResponse(BaseModel):
     flag_key: str
     enabled: bool
-    payload: dict | None = None
+    payload: dict[str, Any] | None = None
 
 
 # ---------------------------------------------------------------------------

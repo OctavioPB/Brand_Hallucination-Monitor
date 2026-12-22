@@ -15,7 +15,7 @@ import json
 import uuid
 from collections.abc import AsyncGenerator
 from datetime import UTC
-from typing import Annotated
+from typing import Annotated, Any
 
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -43,7 +43,7 @@ def _cache_key(brand_id: uuid.UUID, org_id: str) -> str:
     return f"vmap:v1:{org_id}:{brand_id}"
 
 
-def _get_redis():
+def _get_redis() -> Any:
     """Return a Redis client from config. Returns None if Redis is unavailable."""
     try:
         import redis as redis_lib

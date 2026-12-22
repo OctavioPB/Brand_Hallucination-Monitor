@@ -154,7 +154,7 @@ class CircuitBreaker:
             return result
         except RetryError as exc:
             self._on_failure()
-            raise exc.last_attempt.exception() from None  # type: ignore[union-attr]
+            raise (exc.last_attempt.exception() or exc) from None
         except Exception:
             self._on_failure()
             raise
@@ -188,7 +188,7 @@ class CircuitBreaker:
             return result
         except RetryError as exc:
             self._on_failure()
-            raise exc.last_attempt.exception() from None  # type: ignore[union-attr]
+            raise (exc.last_attempt.exception() or exc) from None
         except Exception:
             self._on_failure()
             raise

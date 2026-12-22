@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import Boolean, DateTime, Float, Integer, String, Text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
@@ -84,7 +85,9 @@ class FeatureFlagORM(Base):
     organization_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     rollout_pct: Mapped[float] = mapped_column(Float, nullable=False, server_default="0")  # 0.0–1.0
-    payload: Mapped[dict | None] = mapped_column(JSONB, nullable=True)  # arbitrary variant data
+    payload: Mapped[dict[str, Any] | None] = mapped_column(
+        JSONB, nullable=True
+    )  # arbitrary variant data
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

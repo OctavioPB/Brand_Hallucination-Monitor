@@ -6,6 +6,7 @@ import hashlib
 import secrets
 import uuid
 from datetime import datetime
+from typing import Any
 
 from fastapi import Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -51,7 +52,7 @@ async def create_api_key(
     return api_key, raw_key
 
 
-def require_role(*allowed_roles: str):
+def require_role(*allowed_roles: str) -> Any:
     """FastAPI dependency factory that enforces role-based access.
 
     Usage:

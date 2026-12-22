@@ -36,7 +36,7 @@ class RssProducer(BaseProducer):
 
     source_type = SourceType.RSS
 
-    def __init__(self, config: RssProducerConfig, **kwargs: object) -> None:  # type: ignore[override]
+    def __init__(self, config: RssProducerConfig, **kwargs: object) -> None:
         super().__init__(config, **kwargs)  # type: ignore[arg-type]
         self._rss_config: RssProducerConfig = config
 
@@ -81,7 +81,7 @@ class RssProducer(BaseProducer):
                         published_at = parsedate_to_datetime(raw_date)
                     else:
                         # struct_time from feedparser
-                        published_at = datetime(*raw_date[:6], tzinfo=UTC)
+                        published_at = datetime(*raw_date[:6]).replace(tzinfo=UTC)
                     break
                 except Exception:
                     continue

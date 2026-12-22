@@ -73,7 +73,7 @@ class ReviewProducer(BaseProducer):
 
     source_type = SourceType.REVIEW
 
-    def __init__(self, config: ReviewProducerConfig, **kwargs: object) -> None:  # type: ignore[override]
+    def __init__(self, config: ReviewProducerConfig, **kwargs: object) -> None:
         super().__init__(config, **kwargs)  # type: ignore[arg-type]
         self._review_config: ReviewProducerConfig = config
 
@@ -126,7 +126,7 @@ class ReviewProducer(BaseProducer):
             raw_date = entry.get(date_field)
             if raw_date:
                 try:
-                    published_at = datetime(*raw_date[:6], tzinfo=UTC)
+                    published_at = datetime(*raw_date[:6]).replace(tzinfo=UTC)
                     break
                 except Exception:
                     continue

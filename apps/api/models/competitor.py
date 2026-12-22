@@ -30,7 +30,7 @@ class CompetitorORM(Base):
     competitor_slug: Mapped[str | None] = mapped_column(String(128), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
-    brand: Mapped["BrandORM"] = relationship("BrandORM", back_populates="competitors")  # type: ignore[name-defined]
+    brand: Mapped["BrandORM"] = relationship("BrandORM", back_populates="competitors")
 
 
 # -----------------------------------------------------------------------

@@ -37,7 +37,7 @@ class DeduplicationConsumer(BaseConsumer):
     group_id = "hallucin8-dedup-consumer"
     input_topics = [Topics.BRAND_MENTIONS_RAW]
 
-    def __init__(self, redis_client: Redis | None = None, **kwargs: object) -> None:  # type: ignore[override]
+    def __init__(self, redis_client: Redis | None = None, **kwargs: object) -> None:
         super().__init__(**kwargs)  # type: ignore[arg-type]
         self._redis: Redis = redis_client or Redis.from_url(
             settings.redis_url, decode_responses=True

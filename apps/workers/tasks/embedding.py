@@ -11,11 +11,16 @@ the EmbeddingService Redis cache ensures no duplicate OpenAI API calls.
 
 import os
 from datetime import UTC
+from typing import TYPE_CHECKING, Any, cast
 
 import structlog
 
 from apps.workers.celery_app import celery_app
 from ml.db import libpq_dsn
+
+if TYPE_CHECKING:
+    from ml.embeddings.qdrant_store import QdrantStore
+    from ml.embeddings.service import EmbeddingService
 
 logger = structlog.get_logger(__name__)
 
@@ -28,7 +33,7 @@ _DB_URL_SYNC = os.environ.get(
 )
 
 
-def _get_services() -> tuple:
+def _get_services() -> tuple["EmbeddingService", "QdrantStore"]:
     """Lazy-initialize EmbeddingService and QdrantStore per Celery worker.
 
     Returns (EmbeddingService, QdrantStore) — created once per worker process
@@ -57,14 +62,14 @@ def _get_services() -> tuple:
     time_limit=120,
 )
 def generate_embedding(
-    self,
+    self: Any,
     brand_id: str,
     text: str,
     source_hash: str,
     organization_id: str = "",
     source_type: str = "manual",
     brand_name: str = "",
-) -> dict:
+) -> dict[str, Any]:
     """Generate and store a single brand mention embedding.
 
     Args:
@@ -130,7 +135,7 @@ def generate_embedding(
     default_retry_delay=30,
     time_limit=60,
 )
-def score_brand_sps(self, brand_id: str, dag_run_id: str = "celery") -> dict:
+def score_brand_sps(self: Any, brand_id: str, dag_run_id: str = "celery") -> dict[str, Any]:
     """Compute and persist SPS scores for a brand against all intent clusters.
 
     Reads the brand's most recent vectors from Qdrant, aggregates them, and
@@ -156,7 +161,7 @@ def score_brand_sps(self, brand_id: str, dag_run_id: str = "celery") -> dict:
 
         from ml.scoring.proximity import aggregate_vectors, score_brand_vs_clusters
 
-        vectors = [list(p.vector) for p in points if p.vector]  # type: ignore[arg-type]
+        vectors = [cast("list[float]", p.vector) for p in points if p.vector]
         aggregated = aggregate_vectors(vectors)
 
         cluster_vectors = qdrant.get_all_concept_vectors()

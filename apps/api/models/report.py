@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import date, datetime
+from typing import Any
 
 from sqlalchemy import Boolean, Date, DateTime, Float, LargeBinary, String, Text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
@@ -23,7 +24,7 @@ class ReportORM(Base):
     brand_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, index=True)
     report_type: Mapped[str] = mapped_column(String(32), nullable=False)  # 'weekly' | 'on_demand'
     title: Mapped[str] = mapped_column(String(256), nullable=False)
-    content_json: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    content_json: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
     # PDF rendered bytes — null until explicitly generated
     pdf_bytes: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     # Comma-separated email addresses the report was sent to

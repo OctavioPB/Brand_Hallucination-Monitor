@@ -15,13 +15,14 @@ Design decisions:
 
 from __future__ import annotations
 
-import logging
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
+import structlog
+
 from ml.db import libpq_dsn
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger(__name__)
 
 
 class BudgetExceededError(Exception):

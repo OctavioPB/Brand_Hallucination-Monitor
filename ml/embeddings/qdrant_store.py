@@ -65,7 +65,7 @@ class QdrantStore:
                     collection_name=name,
                     vectors_config=self._VectorParams(
                         size=_VECTOR_SIZE,
-                        distance=self._Distance.Cosine,
+                        distance=self._Distance.COSINE,
                     ),
                 )
                 logger.info("Created Qdrant collection", collection=name)

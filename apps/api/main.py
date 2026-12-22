@@ -100,8 +100,9 @@ setup_metrics(app)
 # -----------------------------------------------------------------------
 # Exception handlers — standardized error envelope
 # -----------------------------------------------------------------------
-app.add_exception_handler(HTTPException, http_exception_handler)
-app.add_exception_handler(RequestValidationError, validation_exception_handler)
+# Starlette types handlers as taking any Exception, but calls them only with their own class.
+app.add_exception_handler(HTTPException, http_exception_handler)  # type: ignore[arg-type]
+app.add_exception_handler(RequestValidationError, validation_exception_handler)  # type: ignore[arg-type]
 app.add_exception_handler(Exception, unhandled_exception_handler)
 
 # -----------------------------------------------------------------------

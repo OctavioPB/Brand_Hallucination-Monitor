@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+from typing import Any
 
 import structlog
 from confluent_kafka import Message
@@ -40,14 +41,14 @@ class EnrichmentConsumer(BaseConsumer):
     group_id = "hallucin8-enrichment-consumer"
     input_topics = [Topics.BRAND_MENTIONS_ENRICHED]
 
-    def __init__(self, redis_client: Redis | None = None, **kwargs: object) -> None:  # type: ignore[override]
+    def __init__(self, redis_client: Redis | None = None, **kwargs: object) -> None:
         super().__init__(**kwargs)  # type: ignore[arg-type]
         self._redis: Redis = redis_client or Redis.from_url(
             settings.redis_url, decode_responses=True
         )
         self._db_conn = self._build_db_connection()
 
-    def _build_db_connection(self) -> object | None:
+    def _build_db_connection(self) -> Any:
         try:
             import psycopg2
 
@@ -66,8 +67,8 @@ class EnrichmentConsumer(BaseConsumer):
 
             send_to_dlq(
                 self._producer,
-                original_topic=raw_msg.topic(),
-                raw_bytes=raw_msg.value(),
+                original_topic=raw_msg.topic() or "unknown",
+                raw_bytes=raw_msg.value() or b"",
                 reason=f"brand_not_found:{event.brand_name}",
             )
             self._failed += 1
@@ -96,7 +97,8 @@ class EnrichmentConsumer(BaseConsumer):
         try:
             cached = self._redis.get(cache_key)
             if cached:
-                return json.loads(cached)
+                info: dict[str, str] = json.loads(cached)
+                return info
         except Exception as exc:
             logger.warning("Redis cache read failed", error=str(exc))
 
@@ -104,7 +106,7 @@ class EnrichmentConsumer(BaseConsumer):
         if self._db_conn is None:
             return None
         try:
-            with self._db_conn.cursor() as cur:  # type: ignore[union-attr]
+            with self._db_conn.cursor() as cur:
                 cur.execute(
                     "SELECT id::text, organization_id FROM brands WHERE LOWER(name) = LOWER(%s) LIMIT 1",
                     (brand_name,),
@@ -124,4 +126,4 @@ class EnrichmentConsumer(BaseConsumer):
     def __del__(self) -> None:
         if self._db_conn:
             with contextlib.suppress(Exception):
-                self._db_conn.close()  # type: ignore[union-attr]
+                self._db_conn.close()

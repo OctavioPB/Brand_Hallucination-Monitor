@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import structlog
 from sqlalchemy import ColumnElement, Select, func, select
@@ -140,7 +141,7 @@ class AlertRulesEngine:
         if not rule.competitor_name or not rule.cluster_slug:
             return None
 
-        def latest(owner: ColumnElement[bool]) -> Select[tuple[float]]:
+        def latest(owner: ColumnElement[bool]) -> Select[Any]:
             return (
                 select(SPSScoreORM.score)
                 .where(

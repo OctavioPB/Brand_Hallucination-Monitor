@@ -16,6 +16,7 @@ import contextlib
 import json
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 import structlog
 from confluent_kafka import Message
@@ -52,12 +53,12 @@ class RoutingConsumer(BaseConsumer):
     group_id = "hallucin8-routing-consumer"
     input_topics = [Topics.BRAND_MENTIONS_ENRICHED]
 
-    def __init__(self, **kwargs: object) -> None:  # type: ignore[override]
+    def __init__(self, **kwargs: object) -> None:
         super().__init__(**kwargs)  # type: ignore[arg-type]
         self._db_conn = self._build_db_connection()
         self._redis = self._build_redis_connection()
 
-    def _build_redis_connection(self) -> object | None:
+    def _build_redis_connection(self) -> Any:
         try:
             import redis as redis_lib
 
@@ -70,7 +71,7 @@ class RoutingConsumer(BaseConsumer):
             )
             return None
 
-    def _build_db_connection(self) -> object | None:
+    def _build_db_connection(self) -> Any:
         from apps.api.config import get_settings
 
         settings = get_settings()
@@ -163,7 +164,7 @@ class RoutingConsumer(BaseConsumer):
             if event.published_at:
                 published_dt = datetime.fromtimestamp(event.published_at / 1000, tz=UTC)
 
-            with self._db_conn.cursor() as cur:  # type: ignore[union-attr]
+            with self._db_conn.cursor() as cur:
                 cur.execute(
                     """
                     INSERT INTO brand_mentions (
@@ -195,13 +196,13 @@ class RoutingConsumer(BaseConsumer):
                         published_dt,
                     ),
                 )
-                self._db_conn.commit()  # type: ignore[union-attr]
+                self._db_conn.commit()
         except Exception as exc:
             logger.error("Failed to persist mention to DB", error=str(exc))
             with contextlib.suppress(Exception):
-                self._db_conn.rollback()  # type: ignore[union-attr]
+                self._db_conn.rollback()
 
     def __del__(self) -> None:
         if self._db_conn:
             with contextlib.suppress(Exception):
-                self._db_conn.close()  # type: ignore[union-attr]
+                self._db_conn.close()

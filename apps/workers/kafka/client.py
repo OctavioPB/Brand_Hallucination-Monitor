@@ -60,7 +60,8 @@ def _json_deserialize(
 ) -> dict[str, Any] | None:
     if data is None:
         return None
-    return json.loads(data.decode())
+    decoded: dict[str, Any] = json.loads(data.decode())
+    return decoded
 
 
 # ---------------------------------------------------------------------------

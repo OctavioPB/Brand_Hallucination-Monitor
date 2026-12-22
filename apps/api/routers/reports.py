@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import AsyncIterator
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Any
 
 import structlog
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response, status
@@ -48,7 +48,7 @@ class ReportSummary(BaseModel):
 
 
 class ReportDetail(ReportSummary):
-    content_json: dict
+    content_json: dict[str, Any]
 
 
 class GenerateReportRequest(BaseModel):

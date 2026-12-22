@@ -5,7 +5,8 @@ from __future__ import annotations
 import contextlib
 
 from fastapi import Request, Response
-from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
+from starlette.types import ASGIApp
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
@@ -16,12 +17,12 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
     The API only needs headers relevant to direct API callers.
     """
 
-    def __init__(self, app: object, is_production: bool = False) -> None:
+    def __init__(self, app: ASGIApp, is_production: bool = False) -> None:
         super().__init__(app)
         self._is_production = is_production
 
-    async def dispatch(self, request: Request, call_next: object) -> Response:
-        response: Response = await call_next(request)  # type: ignore[call-arg]
+    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+        response: Response = await call_next(request)
 
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"

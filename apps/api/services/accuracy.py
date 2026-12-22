@@ -69,7 +69,7 @@ class Answer:
 
 def answers_query(
     organization_id: str, brand_id: uuid.UUID, since: datetime | None = None
-) -> Select[Any]:
+) -> Select[*tuple[Any, ...]]:
     """One row per claim, or one row with NULL claim columns for answers without claims."""
     p, c = ProbeResultORM, ClaimFindingORM
     query = (
