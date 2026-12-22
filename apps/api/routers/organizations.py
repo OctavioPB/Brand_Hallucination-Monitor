@@ -4,7 +4,7 @@ from __future__ import annotations
 import structlog
 from fastapi import APIRouter, HTTPException, status
 from fastapi.responses import Response
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Annotated
 from fastapi import Depends
@@ -12,14 +12,26 @@ from fastapi import Depends
 from apps.api.auth.api_keys import require_role
 from apps.api.auth.context import OrgContextDep
 from apps.api.database import get_db
+from apps.api.models.accuracy import (
+    ClaimFindingORM,
+    CorrectionORM,
+    CustomPromptORM,
+    IncidentEventORM,
+    IncidentORM,
+    SourceCheckORM,
+)
 from apps.api.models.api_key import ApiKeyORM
 from apps.api.models.brand import BrandORM
 from apps.api.models.embedding_cost import EmbeddingCostORM
 from apps.api.models.infra_cost import InfraCostORM
-from apps.api.models.onboarding import NpsResponseORM, OnboardingStateORM, OrganizationORM
+from apps.api.models.onboarding import FeatureFlagORM, NpsResponseORM, OnboardingStateORM, OrganizationORM
 from apps.api.models.report import AlertNotificationORM, AlertRuleORM, ReportORM
+from apps.api.models.probe_result import ProbeResultORM
 from apps.api.models.scan_job import ScanJobORM
+from apps.api.models.sps_score import SPSScoreORM
+from apps.api.models.webhook import WebhookEndpointORM
 from apps.api.models.db import AlertORM
+from ml.embeddings.qdrant_store import BRAND_EMBEDDINGS, COMPETITOR_EMBEDDINGS
 
 logger = structlog.get_logger(__name__)
 
@@ -76,22 +88,38 @@ async def delete_organization(
             delete(ScanJobORM).where(ScanJobORM.brand_id.in_(brand_ids))
         )
 
-    # 3. Delete alerts, alert rules, reports, notifications for this org
+    # 3. Delete notifications (they reference alerts), alerts, rules, webhooks and reports
+    await db.execute(
+        delete(AlertNotificationORM).where(
+            AlertNotificationORM.alert_id.in_(
+                select(AlertORM.id).where(AlertORM.organization_id == org_id)
+            )
+        )
+    )
     await db.execute(delete(AlertORM).where(AlertORM.organization_id == org_id))
     await db.execute(delete(AlertRuleORM).where(AlertRuleORM.organization_id == org_id))
-
+    await db.execute(delete(WebhookEndpointORM).where(WebhookEndpointORM.organization_id == org_id))
+    await db.execute(delete(FeatureFlagORM).where(FeatureFlagORM.organization_id == org_id))
     if brand_ids:
-        report_ids_result = await db.execute(
-            select(ReportORM.id).where(ReportORM.brand_id.in_(brand_ids))
-        )
-        report_ids = list(report_ids_result.scalars().all())
-        if report_ids:
-            await db.execute(
-                delete(AlertNotificationORM).where(AlertNotificationORM.alert_rule_id.in_(
-                    select(AlertRuleORM.id).where(AlertRuleORM.organization_id == org_id)
-                ))
-            )
         await db.execute(delete(ReportORM).where(ReportORM.brand_id.in_(brand_ids)))
+        await db.execute(delete(SPSScoreORM).where(SPSScoreORM.brand_id.in_(brand_ids)))
+
+    # Answer accuracy data, children first
+    await db.execute(
+        delete(IncidentEventORM).where(
+            IncidentEventORM.incident_id.in_(
+                select(IncidentORM.id).where(IncidentORM.organization_id == org_id)
+            )
+        )
+    )
+    for table in (
+        IncidentORM, ClaimFindingORM, CorrectionORM, CustomPromptORM, SourceCheckORM, ProbeResultORM
+    ):
+        await db.execute(delete(table).where(table.organization_id == org_id))
+    # brand_mentions has no ORM model
+    await db.execute(
+        text("DELETE FROM brand_mentions WHERE organization_id = :org_id"), {"org_id": org_id}
+    )
 
     # 4. Delete brands
     await db.execute(delete(BrandORM).where(BrandORM.organization_id == org_id))
@@ -117,10 +145,10 @@ async def delete_organization(
         org_id=org_id,
         brand_count=len(brand_ids),
     )
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
-    # Best-effort Qdrant + Neo4j cleanup (non-blocking)
+    # Best effort: a failure here is logged, the relational data is already gone
     await _delete_vector_data(org_id, brand_ids)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 async def _delete_vector_data(org_id: str, brand_ids: list) -> None:
@@ -131,13 +159,14 @@ async def _delete_vector_data(org_id: str, brand_ids: list) -> None:
         settings = get_settings()
         qc = AsyncQdrantClient(url=settings.qdrant_url, api_key=settings.qdrant_api_key or None)
         from qdrant_client.models import Filter, FieldCondition, MatchValue
-        for brand_id in brand_ids:
-            await qc.delete(
-                collection_name="brands_reliability",
-                points_selector=Filter(
-                    must=[FieldCondition(key="brand_id", match=MatchValue(value=str(brand_id)))]
-                ),
-            )
+        for collection in (BRAND_EMBEDDINGS, COMPETITOR_EMBEDDINGS):
+            for brand_id in brand_ids:
+                await qc.delete(
+                    collection_name=collection,
+                    points_selector=Filter(
+                        must=[FieldCondition(key="brand_id", match=MatchValue(value=str(brand_id)))]
+                    ),
+                )
         logger.info("Qdrant vectors deleted", org_id=org_id, brand_count=len(brand_ids))
     except Exception as exc:  # noqa: BLE001
         logger.warning("Qdrant deletion failed (best-effort)", org_id=org_id, error=str(exc))

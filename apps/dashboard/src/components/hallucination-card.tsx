@@ -228,7 +228,6 @@ export function HallucinationCard({ hallucination }: HallucinationCardProps) {
               </div>
               <div
                 style={{
-                  fontFamily: brandTokens.typography.fontBody,
                   fontSize: 12,
                   color: brandTokens.colors.dark,
                   fontFamily: brandTokens.typography.fontMono,

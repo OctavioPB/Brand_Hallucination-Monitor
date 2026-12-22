@@ -26,6 +26,7 @@ from apps.api.config import get_settings
 from apps.workers.consumers.base import BaseConsumer
 from apps.workers.kafka.schemas import BrandMentionEvent
 from apps.workers.kafka.topics import Topics
+from ml.db import libpq_dsn
 
 logger = structlog.get_logger(__name__)
 settings = get_settings()
@@ -48,7 +49,7 @@ class EnrichmentConsumer(BaseConsumer):
     def _build_db_connection(self) -> object | None:
         try:
             import psycopg2
-            return psycopg2.connect(settings.database_url_sync)
+            return psycopg2.connect(libpq_dsn(settings.database_url_sync))
         except Exception as exc:
             logger.warning("Cannot connect to DB for enrichment — brand lookup disabled", error=str(exc))
             return None

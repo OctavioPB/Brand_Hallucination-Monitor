@@ -15,6 +15,7 @@ from apps.api.database import Base
 class ScanJobType(StrEnum):
     FULL = "full"
     LLM_PROBE = "llm_probe"
+    LLM_PROBE_WEEKLY = "llm_probe_weekly"
     EMBEDDING_REFRESH = "embedding_refresh"
     COMPETITOR_BENCHMARK = "competitor_benchmark"
 

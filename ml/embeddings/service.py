@@ -10,15 +10,17 @@ Design decisions:
 """
 import hashlib
 import json
-import logging
 import math
 import time
 from decimal import Decimal
 from typing import Any
 
 import psycopg2
+import structlog
 
-logger = logging.getLogger(__name__)
+from ml.db import libpq_dsn
+
+logger = structlog.get_logger(__name__)
 
 # text-embedding-3-small pricing (May 2026): $0.02 / 1M tokens
 _COST_PER_MILLION_TOKENS = Decimal("0.02")
@@ -260,7 +262,7 @@ class EmbeddingService:
         if not self._db_url:
             return
         try:
-            conn = psycopg2.connect(self._db_url)
+            conn = psycopg2.connect(libpq_dsn(self._db_url))
             with conn:
                 with conn.cursor() as cur:
                     cur.execute(

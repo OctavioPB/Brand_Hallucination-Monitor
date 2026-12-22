@@ -11,29 +11,35 @@ import {
   useUpdateBrandManifest,
 } from "@/hooks/use-brands";
 import { useTriggerScan, useScanJob } from "@/hooks/use-scan";
+import { useBrandResource } from "@/hooks/use-accuracy";
+import { AccuracyTab } from "@/components/accuracy-tab";
+import { CasesTab } from "@/components/cases-tab";
+import { FactsTab } from "@/components/facts-tab";
 import { KPICard } from "@/components/kpi-card";
 import { SPSTrendChart } from "@/components/sps-trend-chart";
 import { VectorScatter } from "@/components/vector-scatter";
 import { HallucinationCard } from "@/components/hallucination-card";
-import { SeverityBadge } from "@/components/severity-badge";
 import { Eyebrow } from "@/components/eyebrow";
+import { percent } from "@/components/panel";
 
 // ---------------------------------------------------------------------------
 // Tab definitions
 // ---------------------------------------------------------------------------
 
-const TABS = ["Overview", "Vector Map", "Hallucinations", "Competitors"] as const;
+const TABS = [
+  "Accuracy",
+  "Facts",
+  "Cases",
+  "Answers",
+  "Media Association",
+  "Vector Map",
+  "Competitors",
+] as const;
 type Tab = (typeof TABS)[number];
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-function avgSPS(scores: { score: number }[]): string {
-  if (!scores.length) return "—";
-  const avg = scores.reduce((acc, s) => acc + s.score, 0) / scores.length;
-  return `${(avg * 100).toFixed(1)}%`;
-}
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString("en-US", {
@@ -59,7 +65,7 @@ function OverviewTab({
   return (
     <div>
       <div style={{ marginBottom: 8 }}>
-        <Eyebrow>SPS Trend</Eyebrow>
+        <Eyebrow>Media Association</Eyebrow>
         <h3
           style={{
             fontFamily: brandTokens.typography.fontDisplay,
@@ -69,7 +75,7 @@ function OverviewTab({
             margin: "4px 0 4px",
           }}
         >
-          Semantic proximity{" "}
+          Topic association{" "}
           <em style={{ fontStyle: "italic" }}>over time</em>
         </h3>
         <p
@@ -80,7 +86,8 @@ function OverviewTab({
             margin: "0 0 24px",
           }}
         >
-          Cosine similarity between your brand embeddings and each intent cluster.
+          How close the text of media mentions is to each topic. It describes what is published
+          about the brand, not what AI models answer.
           ⚠ markers indicate days with detected hallucinations.
         </p>
       </div>
@@ -219,7 +226,7 @@ function HallucinationsTab({ brandId }: { brandId: string }) {
               color: brandTokens.colors.mid,
             }}
           >
-            No probes recorded yet — run the hallucination detection DAG to populate this feed.
+            No probes recorded yet — run a scan to fill this list.
           </p>
         </div>
       ) : (
@@ -248,6 +255,7 @@ function CompetitorsTab({ brandId }: { brandId: string }) {
     const name = input.trim();
     if (!name || competitors.includes(name)) return;
     const manifest = {
+      ...brand?.manifest,
       true_attributes: brand?.manifest?.true_attributes ?? [],
       false_attributes: brand?.manifest?.false_attributes ?? [],
       competitor_list: [...competitors, name],
@@ -262,6 +270,7 @@ function CompetitorsTab({ brandId }: { brandId: string }) {
 
   function handleRemove(name: string) {
     const manifest = {
+      ...brand?.manifest,
       true_attributes: brand?.manifest?.true_attributes ?? [],
       false_attributes: brand?.manifest?.false_attributes ?? [],
       competitor_list: competitors.filter((c) => c !== name),
@@ -402,11 +411,11 @@ interface BrandPageProps {
 }
 
 export default function BrandPage({ params }: BrandPageProps) {
-  const [activeTab, setActiveTab] = useState<Tab>("Overview");
+  const [activeTab, setActiveTab] = useState<Tab>("Accuracy");
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
 
   const { data: brand, isLoading: brandLoading } = useBrand(params.id);
-  const { data: spsScores = [] } = useSPSScores(params.id);
+  const errorRate = useBrandResource(params.id, "accuracy").data?.error_rate;
   const { data: hallucinations = [] } = useHallucinations(params.id);
   const { mutate: triggerScan, isPending: scanLaunching } = useTriggerScan();
   const { data: scanJob } = useScanJob(activeJobId);
@@ -572,6 +581,7 @@ export default function BrandPage({ params }: BrandPageProps) {
         <div
           style={{
             display: "flex",
+            flexWrap: "wrap",
             gap: 4,
             borderBottom: "1px solid rgba(255,255,255,0.1)",
             marginTop: 8,
@@ -620,14 +630,18 @@ export default function BrandPage({ params }: BrandPageProps) {
         }}
       >
         <KPICard
-          value={avgSPS(spsScores)}
-          label="Avg SPS Score"
-          sub="Across all intent clusters"
+          value={errorRate ? percent(errorRate.rate) : "—"}
+          label="Answers With Errors"
+          sub={
+            errorRate
+              ? `95% interval ${percent(errorRate.low)} to ${percent(errorRate.high)}`
+              : "No verified answers yet"
+          }
         />
         <KPICard
           value={String(totalHallucinations)}
-          label="Hallucinations Detected"
-          sub="All-time total"
+          label="Wrong Claims"
+          sub={`In the last ${hallucinations.length} answers`}
           valueColor={totalHallucinations > 0 ? brandTokens.status.danger.base : undefined}
         />
         <KPICard
@@ -647,7 +661,10 @@ export default function BrandPage({ params }: BrandPageProps) {
       />
 
       {/* Tab content */}
-      {activeTab === "Overview" && (
+      {activeTab === "Accuracy" && <AccuracyTab brandId={params.id} />}
+      {activeTab === "Facts" && <FactsTab brandId={params.id} />}
+      {activeTab === "Cases" && <CasesTab brandId={params.id} />}
+      {activeTab === "Media Association" && (
         <OverviewTab
           brandId={params.id}
           hallucinationDates={hallucinationDates}
@@ -656,7 +673,7 @@ export default function BrandPage({ params }: BrandPageProps) {
       {activeTab === "Vector Map" && (
         <VectorMapTab brandId={params.id} />
       )}
-      {activeTab === "Hallucinations" && (
+      {activeTab === "Answers" && (
         <HallucinationsTab brandId={params.id} />
       )}
       {activeTab === "Competitors" && (

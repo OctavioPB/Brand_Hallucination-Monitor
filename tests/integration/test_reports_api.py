@@ -11,6 +11,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 import pytest_asyncio
+from fastapi import Request
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
@@ -59,41 +60,40 @@ async def db(engine) -> AsyncGenerator[AsyncSession, None]:
 
 
 def _make_org_ctx(org_id: str, role: str = "admin") -> OrgContext:
-    return OrgContext(organization_id=org_id, role=role, api_key_id=None)
+    return OrgContext(organization_id=org_id, role=role, user_id="user_1")
+
+
+async def _client(db: AsyncSession, org_id: str) -> AsyncGenerator[AsyncClient, None]:
+    """Client whose organization travels in a header.
+
+    Overrides are global to the app, so two clients in one test must not each set their own.
+    """
+
+    async def _override_db():
+        yield db
+
+    async def _override_ctx(request: Request):
+        return _make_org_ctx(request.headers["x-test-org"])
+
+    app.dependency_overrides[get_db] = _override_db
+    app.dependency_overrides[get_org_context] = _override_ctx
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test", headers={"x-test-org": org_id}
+    ) as ac:
+        yield ac
+    app.dependency_overrides.clear()
 
 
 @pytest_asyncio.fixture
 async def client_a(db):
-    async def _override_db():
-        yield db
-
-    async def _override_ctx():
-        return _make_org_ctx(ORG_A)
-
-    app.dependency_overrides[get_db] = _override_db
-    app.dependency_overrides[get_org_context] = _override_ctx
-
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-        yield ac
-
-    app.dependency_overrides.clear()
+    async for client in _client(db, ORG_A):
+        yield client
 
 
 @pytest_asyncio.fixture
 async def client_b(db):
-    async def _override_db():
-        yield db
-
-    async def _override_ctx():
-        return _make_org_ctx(ORG_B)
-
-    app.dependency_overrides[get_db] = _override_db
-    app.dependency_overrides[get_org_context] = _override_ctx
-
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-        yield ac
-
-    app.dependency_overrides.clear()
+    async for client in _client(db, ORG_B):
+        yield client
 
 
 # ---------------------------------------------------------------------------

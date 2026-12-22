@@ -84,9 +84,9 @@ function BusinessView() {
       <Section eyebrow="What it does" title="Three core capabilities">
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16 }}>
           <CapCard num="01" title="Hallucination detection"
-            body="The system sends structured probe prompts to each configured LLM on a schedule. Responses are compared against the brand manifest — verified attributes, known false claims, regulatory phrases, competitor names — and flagged when the model's output deviates from ground truth." />
+            body="The system sends structured probe prompts to each configured LLM on a schedule. Each answer is split into claims, and each claim is checked against your facts: supported, contradicted, outdated, or not covered. Questions are repeated, so every rate comes with a 95% interval." />
           <CapCard num="02" title="Semantic proximity scoring"
-            body="Every brand occupies a measurable position in a model's latent vector space. The Semantic Proximity Score quantifies how strongly a model associates your brand with specific concepts — reliability, compliance, market leadership — on a continuous 0–1 scale per intent cluster, tracked over time." />
+            body="The Semantic Proximity Score measures how close published text about your brand is to topics such as reliability or compliance, on a 0–1 scale. It describes media coverage, not what AI models answer." />
           <CapCard num="03" title="Drift alerting"
             body="Configurable rules trigger when SPS scores cross thresholds or when a probe result crosses a severity boundary. Alerts route to the dashboard, webhook endpoints, or email — providing structured signal at the moment a model's perception shifts." />
         </div>
@@ -124,8 +124,8 @@ function BusinessView() {
       <Section eyebrow="Continuous monitoring" title="The measurement loop">
         <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 16 }}>
           {[
-            { step: "1", label: "Probe",  detail: "Scheduled queries to GPT-4o, Gemini, Claude, Perplexity against your brand manifest at configurable intervals." },
-            { step: "2", label: "Embed",  detail: "Responses and brand signals are embedded into 1536-dim vectors via OpenAI text-embedding-3-small." },
+            { step: "1", label: "Probe",  detail: "Scheduled queries to GPT, Gemini and Claude models, with repeated questions and unrelated control questions." },
+            { step: "2", label: "Embed",  detail: "Media mentions of the brand are embedded into 1536-dim vectors via OpenAI text-embedding-3-small." },
             { step: "3", label: "Score",  detail: "Cosine similarity is computed against concept anchors for each of the six intent clusters, producing SPS scores." },
             { step: "4", label: "Alert",  detail: "Score deltas are evaluated against configurable rules. Violations trigger structured alerts via dashboard, webhook, or email." },
           ].map(({ step, label, detail }) => (
@@ -157,13 +157,13 @@ function EngineeringView() {
         <div style={{ ...t.card, padding: 0, overflow: "hidden" }}>
           {[
             { n: "01", title: "Dual ingestion",
-              detail: "Data enters through two parallel paths. A Kafka consumer processes brand mention events from external crawlers and review aggregators. In parallel, a Celery beat scheduler dispatches probe queries to configured LLMs (GPT-4o, Gemini 1.5 Pro, Claude Opus) at configurable intervals." },
+              detail: "Data enters through two parallel paths. A Kafka consumer processes brand mention events from external crawlers and review aggregators. In parallel, a daily Airflow job queues a scan per brand, and Celery workers ask the configured models (GPT, Gemini, Claude)." },
             { n: "02", title: "Embedding",
               detail: "Workers consume raw text from both paths, apply cleaning and chunking, then call the OpenAI Embeddings API (text-embedding-3-small) in batches. Results are 1536-dimensional float32 vectors. Identical inputs are cached in Redis to avoid redundant API calls." },
             { n: "03", title: "Vector storage & graph write",
               detail: "Vectors are upserted into Qdrant, partitioned by brand ID and intent cluster. The scoring engine computes cosine similarity between each new vector and pre-anchored concept vectors for all six clusters, producing SPS scores written to PostgreSQL. Semantic relationships are written to Neo4j as (Brand)-[:ASSOCIATED_WITH {score}]->(Concept) edges." },
             { n: "04", title: "Hallucination evaluation",
-              detail: "LLM probe responses are parsed against the brand manifest across three detection categories: attribute errors (false_attributes), competitor confusion (competitor_list), and regulatory claims (regulatory_claims_to_avoid). Each match is stored as a ProbeResultORM with LLM source, prompt, response excerpt, and confidence score." },
+              detail: "A judge model extracts each claim with its exact quote and says how it relates to a fact; code derives the verdict and severity. Claims are stored in claim_findings. People review random claims to measure and correct the judge's own errors." },
             { n: "05", title: "Alert evaluation & delivery",
               detail: "After each scoring cycle, configured alert rules are evaluated. A rule fires when an SPS delta exceeds a threshold, when a score falls below a floor, or when a probe result crosses a severity boundary. Triggered rules create AlertORM records and dispatch via HTTP webhook, Resend email, and in-dashboard notifications." },
           ].map(({ n, title, detail }, i, arr) => (
@@ -194,15 +194,15 @@ function EngineeringView() {
           fontFamily: t.typography.fontMono, fontSize: 14,
           color: t.colors.primary, letterSpacing: "0.5px",
         }}>
-          SPS(b, c) = cos(b, c) = (b · c) / (‖b‖ · ‖c‖)
+          SPS(b, c) = (cos(b, c) + 1) / 2
         </div>
         <p style={bodyText}>
-          Where <code style={inlineCode}>b ∈ ℝ¹⁵³⁶</code> is the brand&apos;s mean embedding (computed over the
-          N most recent probe results or from the brand manifest attributes), and{" "}
+          Where <code style={inlineCode}>b ∈ ℝ¹⁵³⁶</code> is the brand&apos;s mean embedding (computed over
+          recent media mentions), and{" "}
           <code style={inlineCode}>c ∈ ℝ¹⁵³⁶</code> is the concept anchor vector for a given intent cluster.
           Concept anchor vectors are computed as the centroid of 50–200 representative text fragments per
-          cluster from a curated seed dataset. Scores are computed per cluster per LLM, producing a
-          [brand × cluster × model] matrix over time.
+          cluster from a curated seed dataset. One score is stored per brand and cluster in each run. A score of 0.5
+          means no relation.
         </p>
         <div style={{ marginTop: 28 }}>
           <p style={{ fontFamily: t.typography.fontBody, fontSize: 9, letterSpacing: "3px", textTransform: "uppercase", color: t.colors.mid, marginBottom: 16 }}>
@@ -251,7 +251,7 @@ function EngineeringView() {
                 ["Graph DB",      "Neo4j 5",                                 "Semantic relationship storage, Cypher traversal"],
                 ["Relational",    "PostgreSQL + Alembic",                    "Orgs, brands, SPS scores, probe results, alerts, scan jobs"],
                 ["Cache",         "Redis 7",                                 "Embedding cache, rate limit counters, Celery broker"],
-                ["LLM probing",   "GPT-4o · Gemini 1.5 Pro · Claude Opus",  "Structured brand perception probe queries"],
+                ["LLM probing",   "GPT · Gemini · Claude (configurable)",  "Structured brand perception probe queries"],
                 ["Frontend",      "Next.js 14 (App Router)",                 "Dashboard — React Server Components, TanStack Query v5"],
                 ["Orchestration", "Apache Airflow 2.9",                      "Scheduled vector ETL DAGs"],
                 ["Auth",          "Per-org API keys (X-API-Key)",            "PBKDF2-HMAC-SHA256 hashed, scoped per organization"],
@@ -344,7 +344,7 @@ function ArchitectureDiagram() {
 
       {/* ROW 1 — INGESTION */}
       <SvgBox x={80}  y={13} w={226} h={70} label="External Sources"  sub="brand mentions · reviews · articles"    accent="rgba(0,82,163,0.85)" />
-      <SvgBox x={321} y={13} w={226} h={70} label="LLM Probe Engine"  sub="GPT-4o · Gemini 1.5 · Claude Opus"      accent="rgba(0,82,163,0.85)" />
+      <SvgBox x={321} y={13} w={226} h={70} label="LLM Probe Engine"  sub="GPT · Gemini · Claude"      accent="rgba(0,82,163,0.85)" />
       <SvgBox x={562} y={13} w={226} h={70} label="Brand Manifest"    sub="true attrs · false attrs · competitors"  accent="rgba(200,152,42,0.75)" />
 
       {/* ROW 2 — PROCESSING */}

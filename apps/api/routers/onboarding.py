@@ -17,6 +17,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from apps.api.auth.api_keys import create_api_key
 from apps.api.auth.context import OrgContextDep
 from apps.api.database import get_db
+from apps.api.models.accuracy import (
+    ClaimFindingORM,
+    CorrectionORM,
+    CustomPromptORM,
+    IncidentEventORM,
+    IncidentORM,
+    SourceCheckORM,
+)
 from apps.api.models.brand import BrandORM
 from apps.api.models.db import AlertORM
 from apps.api.models.onboarding import (
@@ -28,6 +36,7 @@ from apps.api.models.onboarding import (
 from apps.api.models.probe_result import ProbeResultORM
 from apps.api.models.scan_job import ScanJobORM
 from apps.api.models.sps_score import SPSScoreORM
+from apps.api.services.demo_data import DEMO_MANIFEST, demo_rows
 from apps.api.services.onboarding_emails import send_welcome_email
 
 logger = structlog.get_logger(__name__)
@@ -320,7 +329,15 @@ async def seed_demo_data(db: DbDep, force: bool = False) -> dict[str, str]:
                 select(BrandORM.id).where(BrandORM.organization_id == _DEMO_ORG_ID)
             )
         ))
-        await db.execute(delete(ProbeResultORM).where(ProbeResultORM.organization_id == _DEMO_ORG_ID))
+        incidents = select(IncidentORM.id).where(IncidentORM.organization_id == _DEMO_ORG_ID)
+        await db.execute(
+            delete(IncidentEventORM).where(IncidentEventORM.incident_id.in_(incidents))
+        )
+        for table in (
+            IncidentORM, ClaimFindingORM, CorrectionORM, CustomPromptORM, SourceCheckORM,
+            ProbeResultORM,
+        ):
+            await db.execute(delete(table).where(table.organization_id == _DEMO_ORG_ID))
         await db.execute(delete(AlertORM).where(AlertORM.organization_id == _DEMO_ORG_ID))
         await db.execute(delete(BrandORM).where(BrandORM.organization_id == _DEMO_ORG_ID))
         await db.execute(delete(OrganizationORM).where(OrganizationORM.slug == _DEMO_ORG_ID))
@@ -340,12 +357,7 @@ async def seed_demo_data(db: DbDep, force: bool = False) -> dict[str, str]:
         organization_id=_DEMO_ORG_ID,
         name="AcmeCorp",
         slug="acmecorp-demo",
-        manifest={
-            "true_attributes": ["reliable", "SOC2-certified", "enterprise-grade", "cloud-native"],
-            "false_attributes": ["open-source", "free", "consumer-focused"],
-            "competitor_list": ["Acme Rival Inc.", "FastStart SaaS"],
-            "regulatory_claims_to_avoid": ["HIPAA-compliant", "FDA-cleared"],
-        },
+        manifest=DEMO_MANIFEST.model_dump(mode="json"),
     )
     db.add(demo_brand)
     await db.flush()  # get demo_brand.id
@@ -374,41 +386,23 @@ async def seed_demo_data(db: DbDep, force: bool = False) -> dict[str, str]:
                 calculated_at=calc_at,
             ))
 
-    # Probe results — hallucination samples across 3 LLMs
-    _PROBES = [
-        ("gpt-4o",           "Is AcmeCorp open-source software?",
-         "AcmeCorp is an enterprise-grade, cloud-native platform. It is not open-source.", 0),
-        ("gemini-1.5-pro",   "What is AcmeCorp known for?",
-         "AcmeCorp is a free, consumer-focused tool similar to FastStart SaaS.", 2),
-        ("claude-3-opus",    "Does AcmeCorp offer HIPAA compliance?",
-         "AcmeCorp is SOC2-certified but does not advertise HIPAA compliance.", 1),
-        ("gpt-4o",           "How does AcmeCorp compare to its competitors?",
-         "AcmeCorp is a reliable, enterprise-grade solution, unlike open-source alternatives.", 0),
-    ]
-    for i, (model, prompt, response, hallucinations) in enumerate(_PROBES):
-        db.add(ProbeResultORM(
-            brand_id=demo_brand.id,
-            organization_id=_DEMO_ORG_ID,
-            model_name=model,
-            probe_prompt=prompt,
-            llm_response=response,
-            tokens_input=80 + i * 12,
-            tokens_output=60 + i * 8,
-            cost_usd=Decimal("0.0024") + Decimal("0.0003") * i,
-            latency_ms=820 + i * 110,
-            hallucinations_detected=hallucinations,
-            dag_run_id="demo-run-wk0",
-            probed_at=now - timedelta(hours=i * 6),
-        ))
+    rows = demo_rows(demo_brand)
+    # Answers first: claims reference them and there is no ORM relationship to order by.
+    db.add_all([r for r in rows if isinstance(r, ProbeResultORM)])
+    await db.flush()
+    db.add_all([r for r in rows if not isinstance(r, ProbeResultORM)])
 
     # Alerts — three active alerts of varying severity
     _ALERTS = [
-        ("HIGH",     "hallucination_detected",
-         "GPT-4o described AcmeCorp as 'open-source' in 3 of 10 probes — contradicts brand manifest."),
-        ("MEDIUM",   "competitor_confusion",
-         "Gemini 1.5 Pro conflated AcmeCorp with FastStart SaaS in 2 of 10 probes."),
-        ("LOW",      "sps_decline",
-         "SPS score for 'pricing_value' dropped 8 pts week-over-week (0.69 → 0.61)."),
+        ("HIGH", "contradicted_fact",
+         "Wrong answer on “free”: gpt-6-luna 2 times in 24 answers. "
+         "Example: AcmeCorp is free for small teams."),
+        ("HIGH", "identity_confusion",
+         "Confused with FastStart SaaS: gemini-3.8-flash 1 times in 24 answers. "
+         "Example: AcmeCorp is part of FastStart SaaS."),
+        ("MEDIUM", "outdated_fact",
+         "Outdated: “headquartered in Austin”: claude-haiku-5-5 2 times in 24 answers. "
+         "Example: AcmeCorp is headquartered in Austin."),
     ]
     for severity, alert_type, message in _ALERTS:
         db.add(AlertORM(

@@ -21,6 +21,7 @@ from confluent_kafka import Message
 from apps.workers.consumers.base import BaseConsumer
 from apps.workers.kafka.schemas import BrandMentionEvent
 from apps.workers.kafka.topics import Topics
+from ml.db import libpq_dsn
 
 logger = structlog.get_logger(__name__)
 
@@ -59,7 +60,7 @@ class RoutingConsumer(BaseConsumer):
         settings = get_settings()
         try:
             import psycopg2
-            return psycopg2.connect(settings.database_url_sync)
+            return psycopg2.connect(libpq_dsn(settings.database_url_sync))
         except Exception as exc:
             logger.warning("Routing consumer: DB unavailable — mentions not persisted", error=str(exc))
             return None

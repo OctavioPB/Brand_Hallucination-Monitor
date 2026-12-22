@@ -126,20 +126,9 @@ class TestRenderPDF:
         )
         gen = ReportGenerator.__new__(ReportGenerator)
 
-        with patch("builtins.__import__", side_effect=ImportError("no reportlab")):
-            # Can't easily patch the try/import inside the method without DI,
-            # but we can confirm the contract: if the try block fails, returns b"".
-            # We test the fallback directly by calling with a mocked import.
-            import importlib
-            import sys
-            saved = sys.modules.pop("reportlab", None)
-            try:
-                result = gen._render_pdf(content)
-                # Either b"" (no reportlab) or valid PDF bytes (reportlab present)
-                assert isinstance(result, bytes)
-            finally:
-                if saved is not None:
-                    sys.modules["reportlab"] = saved
+        # A None entry in sys.modules makes `from reportlab.lib import ...` raise ImportError
+        with patch.dict("sys.modules", {"reportlab": None, "reportlab.lib": None}):
+            assert gen._render_pdf(content) == b""
 
     def test_returns_bytes_type(self) -> None:
         content = ReportContent(

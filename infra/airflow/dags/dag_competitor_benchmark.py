@@ -10,11 +10,18 @@ Runs daily at 02:00 UTC to avoid overlapping with the hourly embedding_batch.
 import json
 import logging
 import os
+import re
 from datetime import datetime, timedelta
 
 from airflow.decorators import dag, task
 
 logger = logging.getLogger(__name__)
+
+
+def _dsn(url: str) -> str:
+    """psycopg2.connect rejects SQLAlchemy driver suffixes such as +asyncpg."""
+    return re.sub(r"^postgres(?:ql)?\+\w+://", "postgresql://", url)
+
 
 _DB_URL = os.environ.get(
     "DATABASE_URL_SYNC",
@@ -49,7 +56,7 @@ def competitor_benchmark() -> None:
         import psycopg2
         import psycopg2.extras
 
-        conn = psycopg2.connect(_DB_URL)
+        conn = psycopg2.connect(_dsn(_DB_URL))
         try:
             with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
                 # competitor_id is set in metadata JSONB by the enrichment consumer
@@ -97,7 +104,7 @@ def competitor_benchmark() -> None:
         svc = EmbeddingService(
             api_key=_OPENAI_API_KEY,
             redis_client=redis_client,
-            db_url=_DB_URL,
+            db_url=_dsn(_DB_URL),
         )
         qdrant = QdrantStore(url=_QDRANT_URL)
 
@@ -164,31 +171,35 @@ def competitor_benchmark() -> None:
         deltas: list[dict],
         run_id: str = "{{ run_id }}",
     ) -> int:
-        """Write competitor SPS deltas to sps_scores with competitor_id tagged in dag_run_id."""
+        """Write one mean competitor score per cluster to sps_scores, with its competitor_id."""
         if not deltas:
             return 0
 
         import psycopg2
 
+        by_competitor: dict[tuple[str, str], dict[str, list[float]]] = {}
+        for item in deltas:
+            key = (item.get("brand_id", ""), item.get("competitor_id", ""))
+            for slug, score in item["sps_scores"].items():
+                by_competitor.setdefault(key, {}).setdefault(slug, []).append(score)
+
         rows_written = 0
-        conn = psycopg2.connect(_DB_URL)
+        conn = psycopg2.connect(_dsn(_DB_URL))
         try:
             with conn.cursor() as cur:
-                for item in deltas:
-                    brand_id = item.get("brand_id", "")
-                    competitor_id = item.get("competitor_id", "")
-                    if not brand_id:
+                for (brand_id, competitor_id), clusters in by_competitor.items():
+                    if not brand_id or not competitor_id:
                         continue
-                    tagged_run = f"{run_id}:competitor:{competitor_id}"
-                    for slug, score in item["sps_scores"].items():
+                    for slug, scores in clusters.items():
+                        score = sum(scores) / len(scores)
                         cur.execute(
                             """
                             INSERT INTO sps_scores
-                              (id, brand_id, intent_cluster_slug, score, dag_run_id)
+                              (id, brand_id, competitor_id, intent_cluster_slug, score, dag_run_id)
                             VALUES
-                              (gen_random_uuid(), %s::uuid, %s, %s, %s)
+                              (gen_random_uuid(), %s::uuid, %s::uuid, %s, %s, %s)
                             """,
-                            (brand_id, slug, score, tagged_run),
+                            (brand_id, competitor_id, slug, score, run_id),
                         )
                         rows_written += 1
             conn.commit()

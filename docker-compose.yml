@@ -18,11 +18,23 @@ x-airflow-common: &airflow-common
     AIRFLOW__CORE__LOAD_EXAMPLES: "false"
     AIRFLOW__API__AUTH_BACKENDS: "airflow.api.auth.backend.basic_auth"
     AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "true"
-    _PIP_ADDITIONAL_REQUIREMENTS: ""
+    # Development convenience; build an image with infra/airflow/requirements.txt for production.
+    _PIP_ADDITIONAL_REQUIREMENTS: "openai>=1.30.0 qdrant-client>=1.9.0 confluent-kafka>=2.4.0 structlog>=24.2.0 neo4j>=5.0.0 celery[redis]>=5.4.0"
+    PYTHONPATH: /opt/airflow/project
+    DATABASE_URL: postgresql://hallucin8:hallucin8@postgres:5432/hallucin8
+    DATABASE_URL_SYNC: postgresql://hallucin8:hallucin8@postgres:5432/hallucin8
+    REDIS_URL: redis://redis:6379/0
+    CELERY_BROKER_URL: redis://redis:6379/1
+    QDRANT_URL: http://qdrant:6333
+    NEO4J_URI: bolt://neo4j:7687
+    OPENAI_API_KEY: ${OPENAI_API_KEY:-}
   volumes:
     - ./infra/airflow/dags:/opt/airflow/dags
     - ./infra/airflow/logs:/opt/airflow/logs
     - ./infra/airflow/plugins:/opt/airflow/plugins
+    - ./apps:/opt/airflow/project/apps:ro
+    - ./ml:/opt/airflow/project/ml:ro
+    - ./data:/opt/airflow/project/data:ro
   user: "${AIRFLOW_UID:-50000}:0"
   depends_on: &airflow-common-depends-on
     postgres:

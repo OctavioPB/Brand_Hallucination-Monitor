@@ -20,6 +20,7 @@ from apps.api.middleware.request_id import RequestIDMiddleware
 from apps.api.models.db import Base
 from apps.api.middleware.security_headers import SecurityHeadersMiddleware
 from apps.api.routers import (
+    accuracy,
     admin,
     alert_rules,
     alerts,
@@ -28,6 +29,7 @@ from apps.api.routers import (
     competitors,
     costs,
     graph,
+    incidents,
     mentions,
     onboarding,
     organizations,
@@ -107,6 +109,8 @@ app.include_router(mentions.router)
 app.include_router(graph.router)
 app.include_router(costs.router)
 app.include_router(brands.router)
+app.include_router(accuracy.router)
+app.include_router(incidents.router)
 app.include_router(competitors.router)
 app.include_router(alerts.router)
 app.include_router(alert_rules.router)

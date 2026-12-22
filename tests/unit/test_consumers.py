@@ -93,8 +93,13 @@ class TestRoutingConsumer:
         from apps.workers.consumers.routing import RoutingConsumer
         mock_kafka_consumer = MagicMock()
         producer = FakeProducerClient()
-        consumer = RoutingConsumer(consumer=mock_kafka_consumer, producer_client=producer)
-        consumer._db_conn = None  # disable DB persistence in unit tests
+        # Never connect: a Redis on localhost would remember events between test runs and
+        # drop them as duplicates, and it may belong to another project.
+        with (
+            patch.object(RoutingConsumer, "_build_db_connection", return_value=None),
+            patch.object(RoutingConsumer, "_build_redis_connection", return_value=None),
+        ):
+            consumer = RoutingConsumer(consumer=mock_kafka_consumer, producer_client=producer)
         return consumer, producer
 
     def test_enriched_event_routed_to_embeddings(self):

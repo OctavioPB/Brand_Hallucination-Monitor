@@ -1,6 +1,7 @@
 """Application settings loaded from environment variables."""
 from functools import lru_cache
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -68,8 +69,21 @@ class Settings(BaseSettings):
     # Tiered probing (Sprint 9)
     # probe_daily_model:  LLM used for daily scans  (cheaper/faster)
     # probe_weekly_model: LLM used for full weekly scan (higher quality)
-    probe_daily_model: str = "gpt-4o-mini"
-    probe_weekly_model: str = "gemini-1.5-pro"
+    # Both accept a comma-separated list. The weekly scan runs daily + weekly models.
+    # Models without an API key are skipped and reported in the scan result.
+    probe_daily_model: str = "gpt-6-luna"
+    probe_weekly_model: str = "gemini-3.8-flash,claude-haiku-5-5"
+    # Model that checks answers against the brand's facts. "none" = keyword rules only.
+    judge_model: str = "gpt-6-luna"
+    # Times each question is asked per scan. Answers vary, so one is not a measurement.
+    probe_samples: int = Field(default=3, ge=1, le=20)
+    # Also ask with web search in the weekly scan (stores the cited pages).
+    probe_weekly_search: bool = True
+    # Cap per organization and UTC day, for answers plus verification.
+    max_daily_probe_cost_usd: float = 2.00
+    # RFC 3161 timestamp authority for incident files. Empty = no external timestamp.
+    # When set, only a SHA-256 hash is sent to it.
+    tsa_url: str = ""
 
     # GCS bucket for daily backups (Sprint 9)
     gcs_backup_bucket: str = ""
@@ -99,6 +113,13 @@ class Settings(BaseSettings):
         except _json.JSONDecodeError:
             pass
         return [o.strip() for o in v.split(",") if o.strip()]
+
+    def probe_models(self, weekly: bool) -> list[str]:
+        """Models for a scan, without duplicates and with retired names replaced."""
+        from ml.llm.client import current_model
+
+        names = self.probe_daily_model + ("," + self.probe_weekly_model if weekly else "")
+        return list(dict.fromkeys(current_model(n.strip()) for n in names.split(",") if n.strip()))
 
     @property
     def is_production(self) -> bool:

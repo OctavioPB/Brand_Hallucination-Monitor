@@ -298,7 +298,7 @@ export default function DashboardPage() {
         <KPICard
           value={avgScore}
           label="Avg SPS Score"
-          sub="Semantic proximity index"
+          sub="Topic association in media mentions"
         />
         <KPICard
           value={brandsLoading ? "…" : String(spsScores.length)}

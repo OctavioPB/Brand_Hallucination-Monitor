@@ -256,6 +256,7 @@ class ReportGenerator:
             select(SPSScoreORM)
             .where(
                 SPSScoreORM.brand_id == brand_id,
+                SPSScoreORM.competitor_id.is_(None),
                 SPSScoreORM.calculated_at >= since,
                 SPSScoreORM.calculated_at <= until,
             )

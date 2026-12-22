@@ -16,12 +16,19 @@ the same pending mentions.
 import json
 import logging
 import os
+import re
 import time
 from datetime import datetime, timedelta
 
 from airflow.decorators import dag, task
 
 logger = logging.getLogger(__name__)
+
+
+def _dsn(url: str) -> str:
+    """psycopg2.connect rejects SQLAlchemy driver suffixes such as +asyncpg."""
+    return re.sub(r"^postgres(?:ql)?\+\w+://", "postgresql://", url)
+
 
 _DB_URL = os.environ.get(
     "DATABASE_URL_SYNC",
@@ -58,7 +65,7 @@ def embedding_batch() -> None:
         import psycopg2
         import psycopg2.extras
 
-        conn = psycopg2.connect(_DB_URL)
+        conn = psycopg2.connect(_dsn(_DB_URL))
         try:
             with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
                 cur.execute(
@@ -98,7 +105,7 @@ def embedding_batch() -> None:
         svc = EmbeddingService(
             api_key=_OPENAI_API_KEY,
             redis_client=redis_client,
-            db_url=_DB_URL,
+            db_url=_dsn(_DB_URL),
         )
 
         items = [(e["id"], e["raw_text"]) for e in events]
@@ -218,15 +225,22 @@ def embedding_batch() -> None:
 
         import psycopg2
 
+        # One row per brand and cluster: the mean over this run's mentions. A row per mention
+        # made "the latest score" the score of whichever mention happened to be last.
+        by_brand: dict[str, dict[str, list[float]]] = {}
+        for item in scored_events:
+            for slug, score in item["sps_scores"].items():
+                by_brand.setdefault(item["brand_id"], {}).setdefault(slug, []).append(score)
+
         rows_written = 0
-        conn = psycopg2.connect(_DB_URL)
+        conn = psycopg2.connect(_dsn(_DB_URL))
         try:
             with conn.cursor() as cur:
-                for item in scored_events:
-                    brand_id = item["brand_id"]
+                for brand_id, clusters in by_brand.items():
                     if not brand_id:
                         continue
-                    for slug, score in item["sps_scores"].items():
+                    for slug, scores in clusters.items():
+                        score = sum(scores) / len(scores)
                         cur.execute(
                             """
                             INSERT INTO sps_scores
@@ -321,7 +335,7 @@ def embedding_batch() -> None:
         import psycopg2
         import redis as redis_lib
 
-        conn = psycopg2.connect(_DB_URL)
+        conn = psycopg2.connect(_dsn(_DB_URL))
         processed_count = 0
         try:
             with conn.cursor() as cur:

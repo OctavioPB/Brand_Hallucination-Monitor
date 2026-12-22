@@ -24,11 +24,11 @@ Usage:
 """
 from __future__ import annotations
 
-import logging
 import time
 from collections.abc import Callable
 from typing import Any, TypeVar
 
+import structlog
 from tenacity import (
     RetryError,
     retry,
@@ -38,7 +38,7 @@ from tenacity import (
 )
 from tenacity import AsyncRetrying
 
-logger = logging.getLogger(__name__)
+logger = structlog.get_logger(__name__)
 
 _CLOSED = "CLOSED"
 _OPEN = "OPEN"

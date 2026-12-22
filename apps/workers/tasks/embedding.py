@@ -14,6 +14,7 @@ import os
 import structlog
 
 from apps.workers.celery_app import celery_app
+from ml.db import libpq_dsn
 
 logger = structlog.get_logger(__name__)
 
@@ -165,7 +166,7 @@ def score_brand_sps(self, brand_id: str, dag_run_id: str = "celery") -> dict:
 
         import psycopg2
 
-        conn = psycopg2.connect(_DB_URL_SYNC)
+        conn = psycopg2.connect(libpq_dsn(_DB_URL_SYNC))
         rows_written = 0
         try:
             with conn.cursor() as cur:

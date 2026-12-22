@@ -289,6 +289,14 @@ async def clear_database(db: DbDep) -> dict[str, str]:
     Deletion order respects FK dependencies: leaf tables first.
     """
     from sqlalchemy import delete
+    from apps.api.models.accuracy import (
+        ClaimFindingORM,
+        CorrectionORM,
+        CustomPromptORM,
+        IncidentEventORM,
+        IncidentORM,
+        SourceCheckORM,
+    )
     from apps.api.models.api_key import ApiKeyORM
     from apps.api.models.brand import BrandORM
     from apps.api.models.db import AlertORM, AlertNotificationORM, AlertRuleORM
@@ -297,6 +305,11 @@ async def clear_database(db: DbDep) -> dict[str, str]:
     from apps.api.models.sps_score import SPSScoreORM
     from apps.api.models.webhook import WebhookEndpointORM
 
+    for table in (
+        IncidentEventORM, IncidentORM, ClaimFindingORM, CorrectionORM, CustomPromptORM,
+        SourceCheckORM,
+    ):
+        await db.execute(delete(table))
     await db.execute(delete(AlertNotificationORM))
     await db.execute(delete(AlertRuleORM))
     await db.execute(delete(AlertORM))

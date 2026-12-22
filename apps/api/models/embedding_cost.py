@@ -23,6 +23,8 @@ class EmbeddingCostORM(Base):
     n_vectors: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     n_cached: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     cost_usd: Mapped[Decimal] = mapped_column(Numeric(10, 6), nullable=False, default=Decimal("0"))
+    org_id: Mapped[str | None] = mapped_column(String(255))
+    logged_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

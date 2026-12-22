@@ -322,6 +322,7 @@ async def compliance_export(
                 "type": "sps_score",
                 "id": str(sps.id),
                 "brand_id": str(sps.brand_id),
+                "competitor_id": str(sps.competitor_id) if sps.competitor_id else None,
                 "intent_cluster_slug": sps.intent_cluster_slug,
                 "score": sps.score,
                 "model_version": sps.model_version,

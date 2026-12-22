@@ -16,10 +16,11 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 import structlog
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.api.config import Settings
+from apps.api.models.competitor import CompetitorORM
 from apps.api.models.db import AlertORM
 from apps.api.models.report import AlertRuleORM
 from apps.api.models.sps_score import SPSScoreORM
@@ -108,6 +109,7 @@ class AlertRulesEngine:
             select(SPSScoreORM)
             .where(
                 SPSScoreORM.brand_id == rule.brand_id,
+                SPSScoreORM.competitor_id.is_(None),
                 SPSScoreORM.intent_cluster_slug == rule.cluster_slug,
             )
             .order_by(SPSScoreORM.calculated_at.desc())
@@ -132,48 +134,44 @@ class AlertRulesEngine:
         return None
 
     async def _evaluate_competitor_rank(self, rule: AlertRuleORM) -> AlertORM | None:
-        """Fire if competitor_name has a higher SPS than the brand in the same cluster.
+        """Fire if the named competitor's latest score beats the brand's in the same cluster.
 
-        Proxy: competitor's SPS data isn't directly in this table — we detect competitor
-        presence by checking if any SPS score row uses a dag_run_id that contains the
-        competitor name (populated by dag_competitor_benchmark). If no such data exists,
-        rule is skipped gracefully.
+        Skipped when either side has no score yet.
         """
         if not rule.competitor_name or not rule.cluster_slug:
             return None
 
-        # Check if brand's own cluster score is below the overall average as a proxy
-        # for competitor overtaking. Full competitor SPS comparison requires joining
-        # the competitor_embeddings Qdrant collection — deferred to Sprint 9.
-        result = await self._db.execute(
-            select(SPSScoreORM)
-            .where(
-                SPSScoreORM.brand_id == rule.brand_id,
-                SPSScoreORM.intent_cluster_slug == rule.cluster_slug,
+        def latest(owner: ColumnElement[bool]) -> Select[tuple[float]]:
+            return (
+                select(SPSScoreORM.score)
+                .where(
+                    SPSScoreORM.brand_id == rule.brand_id,
+                    SPSScoreORM.intent_cluster_slug == rule.cluster_slug,
+                    owner,
+                )
+                .order_by(SPSScoreORM.calculated_at.desc())
+                .limit(1)
             )
-            .order_by(SPSScoreORM.calculated_at.desc())
-            .limit(1)
+
+        competitor_ids = select(CompetitorORM.id).where(
+            CompetitorORM.brand_id == rule.brand_id,
+            func.lower(CompetitorORM.competitor_name) == rule.competitor_name.lower(),
         )
-        latest = result.scalar_one_or_none()
-        if latest is None:
+        own = await self._db.scalar(latest(SPSScoreORM.competitor_id.is_(None)))
+        rival = await self._db.scalar(latest(SPSScoreORM.competitor_id.in_(competitor_ids)))
+        if own is None or rival is None or rival <= own:
             return None
 
-        # Conservative heuristic: fire when brand score < 0.45 in the cluster,
-        # which statistically means a competitor with average score likely outranks it.
-        COMPETITOR_RISK_THRESHOLD = 0.45
-        if latest.score < COMPETITOR_RISK_THRESHOLD:
-            alert = self._create_alert(
-                rule=rule,
-                alert_type="competitor_rank_risk",
-                message=(
-                    f"Brand SPS for '{rule.cluster_slug}' is {latest.score:.1%} — "
-                    f"'{rule.competitor_name}' may now outrank this brand in AI responses."
-                ),
-            )
-            await self._mark_triggered(rule)
-            return alert
-
-        return None
+        alert = self._create_alert(
+            rule=rule,
+            alert_type="competitor_rank_risk",
+            message=(
+                f"In media mentions, '{rule.competitor_name}' is now more strongly associated "
+                f"with '{rule.cluster_slug}' ({rival:.1%}) than this brand ({own:.1%})."
+            ),
+        )
+        await self._mark_triggered(rule)
+        return alert
 
     # ------------------------------------------------------------------
     # Helpers

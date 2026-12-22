@@ -12,6 +12,24 @@ export interface BrandManifest {
   false_attributes: string[];
   competitor_list: string[];
   regulatory_claims_to_avoid: string[];
+  facts?: BrandFact[];
+  category?: string | null;
+  languages?: string[];
+}
+
+export type FactKind = "true" | "false" | "regulatory";
+export type Severity = "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
+
+export interface BrandFact {
+  /** Assigned by the server when empty. */
+  id?: string;
+  statement: string;
+  kind: FactKind;
+  topic?: string | null;
+  source_url?: string | null;
+  valid_from?: string | null;
+  valid_until?: string | null;
+  severity?: Severity | null;
 }
 
 export interface Brand {
@@ -366,7 +384,7 @@ export interface ScanJob {
 
 export interface ScanJobCreate {
   brand_id: string;
-  job_type: "llm_probe" | "embedding" | "full";
+  job_type: "llm_probe" | "llm_probe_weekly" | "embedding_refresh" | "competitor_benchmark" | "full";
 }
 
 export const triggerScanJob = (payload: ScanJobCreate) =>
@@ -446,3 +464,176 @@ export const getCostBreakdown = (days = 30) =>
 
 export const getInfraCosts = (days = 7) =>
   apiFetch<InfraCostRow[]>(`/api/v1/costs/infra?days=${days}`);
+
+// ---------------------------------------------------------------------------
+// Answer accuracy
+// ---------------------------------------------------------------------------
+
+/** A proportion between 0 and 1 with its 95% interval. */
+export interface Rate {
+  rate: number;
+  low: number;
+  high: number;
+  n?: number;
+}
+
+export interface AccuracyReport {
+  days: number;
+  answers: number;
+  error_rate: Rate | null;
+  control_error_rate: Rate | null;
+  models: {
+    model: string;
+    mode: "api" | "search";
+    error_rate: Rate;
+    claims: {
+      raw: Rate | null;
+      corrected: Rate | null;
+      reviews: { flagged: number; unflagged: number; needed: number };
+    };
+  }[];
+  perception: { topic: string; positive_share: Rate }[];
+  diagnosis: {
+    model: string;
+    mode: string;
+    prompt_key: string;
+    answers: number;
+    wrong_answers: number;
+    diagnosis: "repeated_error" | "unstable_answers";
+  }[];
+  weekly_changes: {
+    model: string;
+    mode: string;
+    before: Rate;
+    after: Rate;
+    significant: boolean;
+  }[];
+}
+
+export interface Claim {
+  id: string;
+  claim: string;
+  quote: string;
+  topic: string | null;
+  verdict: "supported" | "contradicted" | "outdated" | "unverified";
+  severity: Severity | null;
+  fact_id: string | null;
+  fact_statement: string | null;
+  confused_with: string | null;
+  human_is_false: boolean | null;
+  created_at: string;
+  model_name: string;
+  mode: string;
+  probe_prompt: string;
+  citations: { url: string; title: string }[];
+}
+
+export interface Correction {
+  id: string;
+  fact_id: string;
+  fact_statement: string;
+  description: string;
+  url: string | null;
+  applied_at: string;
+  effect: {
+    verdict: "improved" | "worsened" | "no_measurable_effect" | "not_enough_data";
+    answers_before: number;
+    answers_after: number;
+    effect?: number;
+    low?: number;
+    high?: number;
+  };
+}
+
+export interface CorrectionCreate {
+  fact_id: string;
+  description: string;
+  url?: string;
+}
+
+export interface Incident {
+  id: string;
+  title: string;
+  severity: Severity;
+  status: "open" | "notified" | "resolved";
+  created_at: string;
+}
+
+export interface IncidentEventCreate {
+  event_type: "notice" | "vendor_reply" | "note" | "resolved" | "reopened";
+  text: string;
+  recipient?: string;
+}
+
+export interface SourceCheck {
+  id: string;
+  url: string;
+  final_url: string;
+  fact_findings: {
+    quote: string;
+    verdict: string;
+    severity: Severity | null;
+    fact_statement: string | null;
+    confused_with: string | null;
+  }[];
+  safety_findings: { kind: string; severity: Severity; excerpt: string; hidden: boolean }[];
+  method: string;
+  created_at: string;
+}
+
+export interface CustomPrompt {
+  id: string;
+  text: string;
+  language: string;
+  topic: string | null;
+}
+
+const brandPath = (brandId: string, path: string) => `/api/v1/brands/${brandId}/${path}`;
+const send = <T>(method: string, path: string, body?: unknown) =>
+  apiFetch<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) });
+
+export const getAccuracy = (brandId: string) =>
+  apiFetch<AccuracyReport>(brandPath(brandId, "accuracy"));
+
+export const getClaims = (brandId: string) => apiFetch<Claim[]>(brandPath(brandId, "claims"));
+
+export const drawReviewQueue = (brandId: string) =>
+  send<Claim[]>("POST", brandPath(brandId, "claims/review-queue"));
+
+export const reviewClaim = (brandId: string, claimId: string, isFalse: boolean) =>
+  send<Omit<Claim, "model_name">>("PUT", brandPath(brandId, `claims/${claimId}/review`), {
+    is_false: isFalse,
+  });
+
+export const getCustomPrompts = (brandId: string) =>
+  apiFetch<CustomPrompt[]>(brandPath(brandId, "prompts"));
+
+export const createCustomPrompt = (brandId: string, text: string, language: string) =>
+  send<CustomPrompt>("POST", brandPath(brandId, "prompts"), { text, language });
+
+export const deleteCustomPrompt = (brandId: string, id: string) =>
+  send<void>("DELETE", brandPath(brandId, `prompts/${id}`));
+
+export const getCorrections = (brandId: string) =>
+  apiFetch<Correction[]>(brandPath(brandId, "corrections"));
+
+export const createCorrection = (brandId: string, payload: CorrectionCreate) =>
+  send<Correction>("POST", brandPath(brandId, "corrections"), payload);
+
+export const getIncidents = (brandId: string) =>
+  apiFetch<Incident[]>(brandPath(brandId, "incidents"));
+
+export const createIncident = (brandId: string, title: string, findingIds: string[]) =>
+  send<Incident>("POST", brandPath(brandId, "incidents"), { title, finding_ids: findingIds });
+
+export const addIncidentEvent = (brandId: string, id: string, payload: IncidentEventCreate) =>
+  send<Incident>("POST", brandPath(brandId, `incidents/${id}/events`), payload);
+
+export const exportIncident = (brandId: string, id: string) =>
+  apiFetch<Record<string, unknown>>(brandPath(brandId, `incidents/${id}/export`));
+
+export const getSourceChecks = (brandId: string) =>
+  apiFetch<SourceCheck[]>(brandPath(brandId, "source-checks"));
+
+export const createSourceCheck = (brandId: string, url: string) =>
+  send<SourceCheck>("POST", brandPath(brandId, "source-checks"), { url });

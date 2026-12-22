@@ -4,8 +4,15 @@ import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from sqlalchemy.dialects.sqlite.base import SQLiteTypeCompiler
+
 from apps.api.database import Base, get_db
 from apps.api.main import app
+
+# PostgreSQL-only column types, so the schema can be created on SQLite.
+SQLiteTypeCompiler.visit_JSONB = SQLiteTypeCompiler.visit_JSON
+SQLiteTypeCompiler.visit_UUID = lambda self, type_, **kw: "VARCHAR(36)"
+SQLiteTypeCompiler.visit_ARRAY = lambda self, type_, **kw: "TEXT"
 
 # Use an in-memory SQLite DB for unit tests (fast, no external deps).
 # Integration tests override this via the `db_session` fixture.

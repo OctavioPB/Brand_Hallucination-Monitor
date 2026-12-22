@@ -53,7 +53,7 @@ export function ProductTour({ onComplete }: ProductTourProps) {
         {
           attachTo: { element: "[data-tour='sps-score']", on: "right" },
           title: "Semantic Proximity Score",
-          text: "SPS measures how closely each concept is associated with your brand in AI latent space. Higher = stronger association.",
+          text: "SPS measures how close media mentions of your brand are to each topic. For what AI models answer, open Accuracy on the brand page.",
         },
         {
           attachTo: { element: "[data-tour='vector-map']", on: "left" },

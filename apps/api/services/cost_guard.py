@@ -18,6 +18,8 @@ import logging
 from datetime import date, datetime, timezone
 from decimal import Decimal
 
+from ml.db import libpq_dsn
+
 logger = logging.getLogger(__name__)
 
 
@@ -66,7 +68,7 @@ class CostGuard:
         try:
             import psycopg2
 
-            conn = psycopg2.connect(self._db_url)
+            conn = psycopg2.connect(libpq_dsn(self._db_url))
             today = date.today().isoformat()
             with conn:
                 with conn.cursor() as cur:
@@ -122,7 +124,7 @@ class CostGuard:
         try:
             import psycopg2
 
-            conn = psycopg2.connect(self._db_url)
+            conn = psycopg2.connect(libpq_dsn(self._db_url))
             with conn:
                 with conn.cursor() as cur:
                     cur.execute(
@@ -166,7 +168,7 @@ class CostGuard:
         try:
             import psycopg2
 
-            conn = psycopg2.connect(self._db_url)
+            conn = psycopg2.connect(libpq_dsn(self._db_url))
             today = date.today().isoformat()
             with conn:
                 with conn.cursor() as cur:

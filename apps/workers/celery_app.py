@@ -19,6 +19,7 @@ celery_app = Celery(
     include=[
         "apps.workers.tasks.embedding",
         "apps.workers.tasks.ingestion",
+        "apps.workers.tasks.scan",
     ],
 )
 

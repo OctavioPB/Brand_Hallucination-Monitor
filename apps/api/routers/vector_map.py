@@ -86,7 +86,7 @@ async def _build_snapshot(
             SPSScoreORM.intent_cluster_slug,
             func.max(SPSScoreORM.calculated_at).label("latest_at"),
         )
-        .where(SPSScoreORM.brand_id == brand_id)
+        .where(SPSScoreORM.brand_id == brand_id, SPSScoreORM.competitor_id.is_(None))
         .group_by(SPSScoreORM.intent_cluster_slug)
         .subquery()
     )
@@ -96,7 +96,7 @@ async def _build_snapshot(
             subq,
             (SPSScoreORM.intent_cluster_slug == subq.c.intent_cluster_slug)
             & (SPSScoreORM.calculated_at == subq.c.latest_at),
-        ).where(SPSScoreORM.brand_id == brand_id)
+        ).where(SPSScoreORM.brand_id == brand_id, SPSScoreORM.competitor_id.is_(None))
     )
     scores = scores_result.scalars().all()
 

@@ -352,7 +352,7 @@ export function VectorScatter({ points, isLoading }: VectorScatterProps) {
               <Scatter
                 data={points}
                 isAnimationActive
-                shape={renderDot as React.FC}
+                shape={renderDot}
               />
             </ScatterChart>
           </ResponsiveContainer>

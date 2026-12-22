@@ -22,6 +22,8 @@ class SPSScoreORM(Base):
         String(64), nullable=False, default="text-embedding-3-small"
     )
     dag_run_id: Mapped[str] = mapped_column(String(256), nullable=False)
+    # Set when the score belongs to a competitor of brand_id, not to the brand itself.
+    competitor_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), index=True)
     calculated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), index=True
     )

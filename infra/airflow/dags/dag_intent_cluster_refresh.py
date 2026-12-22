@@ -9,6 +9,7 @@ rarely and require product-level approval before modification.
 """
 import logging
 import os
+import re
 from datetime import datetime, timedelta
 
 from airflow.decorators import dag, task
@@ -18,6 +19,13 @@ logger = logging.getLogger(__name__)
 _REDIS_URL = os.environ.get("REDIS_URL", "redis://redis:6379/0")
 _QDRANT_URL = os.environ.get("QDRANT_URL", "http://qdrant:6333")
 _OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "")
+
+
+def _dsn(url: str) -> str:
+    """psycopg2.connect rejects SQLAlchemy driver suffixes such as +asyncpg."""
+    return re.sub(r"^postgres(?:ql)?\+\w+://", "postgresql://", url)
+
+
 _DB_URL = os.environ.get(
     "DATABASE_URL_SYNC",
     "postgresql://hallucin8:hallucin8@postgres:5432/hallucin8",
@@ -104,7 +112,7 @@ def intent_cluster_refresh() -> None:
         svc = EmbeddingService(
             api_key=_OPENAI_API_KEY,
             redis_client=redis_client,
-            db_url=_DB_URL,
+            db_url=_dsn(_DB_URL),
         )
 
         items = [(c["slug"], c["description"]) for c in INTENT_CLUSTERS]
@@ -158,7 +166,7 @@ def intent_cluster_refresh() -> None:
 
         import psycopg2
 
-        conn = psycopg2.connect(_DB_URL)
+        conn = psycopg2.connect(_dsn(_DB_URL))
         upserted = 0
         try:
             with conn.cursor() as cur:

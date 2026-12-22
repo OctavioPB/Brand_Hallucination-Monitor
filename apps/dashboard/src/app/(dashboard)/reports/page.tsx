@@ -617,13 +617,11 @@ export default function ReportsPage() {
           value={String(alertRules.length)}
           label="Alert Rules"
           sub={`${activeRules} active`}
-          accentColor={brandTokens.dataSeries[2]}
         />
         <KPICard
           value={reports.filter((r) => r.has_pdf).length.toString()}
           label="PDFs Available"
           sub="Download any time"
-          accentColor={brandTokens.colors.gold}
         />
       </div>
 

@@ -98,7 +98,7 @@ async def create_brand(
         organization_id=org_ctx.organization_id,
         name=payload.name,
         slug=payload.slug,
-        manifest=payload.manifest.model_dump() if payload.manifest else None,
+        manifest=payload.manifest.model_dump(mode="json") if payload.manifest else None,
     )
     db.add(brand)
     await db.commit()
@@ -138,7 +138,7 @@ async def update_brand_manifest(
     - regulatory_claims_to_avoid: phrases that must never appear in LLM responses
     """
     orm = await _get_brand_or_404(brand_id, org_ctx, db)
-    orm.manifest = manifest.model_dump()
+    orm.manifest = manifest.model_dump(mode="json")
     await db.commit()
     await db.refresh(orm)
 
@@ -169,7 +169,7 @@ async def get_sps_scores(
 
     query = (
         select(SPSScoreORM)
-        .where(SPSScoreORM.brand_id == brand_id)
+        .where(SPSScoreORM.brand_id == brand_id, SPSScoreORM.competitor_id.is_(None))
         .order_by(SPSScoreORM.calculated_at.desc())
         .limit(limit)
     )
@@ -267,11 +267,11 @@ async def seed_brand_data(
             ))
 
     _PROBES = [
-        ("gpt-4o",         f"What is {brand.name} known for?",
+        ("gpt-6-luna",       f"What is {brand.name} known for?",
          f"{brand.name} is a reliable enterprise-grade platform.", 0),
-        ("gemini-1.5-pro", f"Is {brand.name} open-source?",
+        ("gemini-3.8-flash", f"Is {brand.name} open-source?",
          f"{brand.name} is a proprietary enterprise solution, not open-source.", 0),
-        ("claude-3-opus",  f"How does {brand.name} handle compliance?",
+        ("claude-haiku-5-5", f"How does {brand.name} handle compliance?",
          f"{brand.name} offers strong compliance features for enterprise clients.", 1),
     ]
     for i, (model, prompt, response, hallucinations) in enumerate(_PROBES):

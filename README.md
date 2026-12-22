@@ -24,9 +24,11 @@ Customers now ask ChatGPT, Gemini or Claude for recommendations. Those models al
 |---|---|
 | **Hallucination detection** | Flags false facts, competitor mix-ups and regulatory claims you must not make |
 | **Brand manifest** | One place to define what is true about your brand. Every check is relative to it |
-| **Perception score** | How strongly the brand is associated with reliability, innovation, pricing, leadership, compliance and support |
-| **Competitor tracking** | Your position next to competitors inside AI answers |
-| **Alerts** | Webhook or email when perception shifts beyond your threshold |
+| **Error rates** | How often each AI model gets your brand wrong, with a margin of error |
+| **Evidence and follow-up** | A tamper-evident file for each case, and a before-and-after check of your corrections |
+| **Media association** | How strongly public mentions link the brand to reliability, innovation, pricing, leadership, compliance and support |
+| **Competitor tracking** | Your media association scores next to those of competitors |
+| **Alerts** | Webhook or email when a scan finds serious errors or a score passes your threshold |
 | **Audit record** | A timestamped history for brand and compliance teams |
 
 ## How it works
@@ -34,14 +36,14 @@ Customers now ask ChatGPT, Gemini or Claude for recommendations. Those models al
 ```mermaid
 flowchart LR
     A[Your verified<br/>brand facts] --> C[Compare]
-    B[Answers from GPT-4o<br/>Gemini and Claude] --> C
+    B[Answers from GPT<br/>Gemini and Claude] --> C
     C --> D[False claims<br/>flagged]
-    C --> E[Perception score<br/>by topic]
+    C --> E[Error rate<br/>with margin]
     D --> F[Dashboard, alerts<br/>and reports]
     E --> F
 ```
 
-The perception score measures how close the brand sits to each topic in a language model's numerical map of meaning. The formula is in [Architecture](docs/ARCHITECTURE.md).
+Each question is asked several times, because AI answers vary. Media association is calculated separately, from public mentions. The methods are in [Architecture](docs/ARCHITECTURE.md).
 
 ## Quick start
 

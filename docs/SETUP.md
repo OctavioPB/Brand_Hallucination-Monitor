@@ -83,9 +83,17 @@ The dashboard auto-seeds the AcmeCorp demo org on first visit and stores the API
 curl -X POST http://localhost:8000/api/v1/onboarding/demo/seed
 ```
 
-Creates `AcmeCorp` pre-populated with SPS scores across 6 clusters (14-day history), 4 probe results from 3 LLMs, and 3 baseline alerts.
+Creates `AcmeCorp` pre-populated with SPS scores across 6 clusters (14-day history), fictional AI answers with checked claims, and baseline alerts.
 
 ### 8. Create your own org and trigger a scan
+
+Scans run in a Celery worker, which Docker Compose does not start. From the repository root, in a second terminal:
+
+```bash
+celery -A apps.workers.celery_app worker   # on Windows add --pool=solo
+```
+
+Scans call paid AI provider APIs. `MAX_DAILY_PROBE_COST_USD` limits the daily spend per organization.
 
 ```bash
 # Sign up — returns your API key

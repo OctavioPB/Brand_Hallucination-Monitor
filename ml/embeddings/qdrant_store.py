@@ -14,11 +14,12 @@ Payload schema (brand_embeddings):
   brand_name: str
 """
 import hashlib
-import logging
 import uuid
 from typing import Any
 
-logger = logging.getLogger(__name__)
+import structlog
+
+logger = structlog.get_logger(__name__)
 
 BRAND_EMBEDDINGS = "brand_embeddings"
 CONCEPT_EMBEDDINGS = "concept_embeddings"

@@ -8,6 +8,14 @@ from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 
 from apps.api.database import Base
+from apps.api.models.accuracy import (
+    ClaimFindingORM,
+    CorrectionORM,
+    CustomPromptORM,
+    IncidentEventORM,
+    IncidentORM,
+    SourceCheckORM,
+)
 from apps.api.models.api_key import ApiKeyORM
 from apps.api.models.brand import BrandORM
 from apps.api.models.competitor import CompetitorORM
@@ -55,10 +63,15 @@ __all__ = [
     "AlertRuleORM",
     "ApiKeyORM",
     "BrandORM",
+    "ClaimFindingORM",
     "CompetitorORM",
+    "CorrectionORM",
+    "CustomPromptORM",
     "EmbeddingCostORM",
     "EmbeddingResultORM",
     "FeatureFlagORM",
+    "IncidentEventORM",
+    "IncidentORM",
     "InfraCostORM",
     "IntentClusterORM",
     "NpsResponseORM",
@@ -68,5 +81,6 @@ __all__ = [
     "ReportORM",
     "ScanJobORM",
     "SPSScoreORM",
+    "SourceCheckORM",
     "WebhookEndpointORM",
 ]

@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import subprocess
 import tempfile
 from datetime import datetime, timedelta, timezone
@@ -36,6 +37,13 @@ logger = logging.getLogger(__name__)
 _RETENTION_DAYS = int(os.environ.get("BACKUP_RETENTION_DAYS", "30"))
 _BUCKET = os.environ.get("GCS_BACKUP_BUCKET", "")
 _PREFIX = os.environ.get("GCS_BACKUP_PREFIX", "hallucin8/backups")
+
+
+def _dsn(url: str) -> str:
+    """psycopg2.connect rejects SQLAlchemy driver suffixes such as +asyncpg."""
+    return re.sub(r"^postgres(?:ql)?\+\w+://", "postgresql://", url)
+
+
 _DB_SYNC_URL = os.environ.get(
     "DATABASE_URL_SYNC",
     "postgresql://hallucin8:hallucin8@postgres:5432/hallucin8",
@@ -210,7 +218,7 @@ def record_backup_metadata(**context: object) -> None:
     run_date = datetime.now(tz=timezone.utc).strftime("%Y-%m-%d")
 
     try:
-        conn = psycopg2.connect(_DB_SYNC_URL)
+        conn = psycopg2.connect(_dsn(_DB_SYNC_URL))
         with conn:
             with conn.cursor() as cur:
                 for component, result in [

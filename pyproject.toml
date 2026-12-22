@@ -36,7 +36,7 @@ dependencies = [
     "neo4j>=5.0.0",            # Neo4j Bolt driver
     # Hallucination Detection (Sprint 5)
     "vaderSentiment>=3.3.2",         # lexicon-based sentiment analysis
-    "google-generativeai>=0.7.0",    # Gemini 1.5 Pro probing
+    "anthropic>=0.96.0",             # Claude probing and claim checks
     # API Auth (Sprint 6)
     "PyJWT>=2.8.0",                  # JWT HS256/RS256 validation
     # Logging

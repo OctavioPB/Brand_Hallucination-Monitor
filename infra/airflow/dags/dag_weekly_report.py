@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from datetime import date, timedelta
 from typing import Any
 
@@ -19,6 +20,12 @@ from airflow.decorators import dag, task
 from airflow.utils.dates import days_ago
 
 logger = logging.getLogger(__name__)
+
+
+def _dsn(url: str) -> str:
+    """psycopg2.connect rejects SQLAlchemy driver suffixes such as +asyncpg."""
+    return re.sub(r"^postgres(?:ql)?\+\w+://", "postgresql://", url)
+
 
 _DB_URL = os.environ.get("DATABASE_URL", "")
 _RESEND_API_KEY = os.environ.get("RESEND_API_KEY", "")
@@ -46,7 +53,7 @@ def dag_weekly_report() -> None:
     @task()
     def fetch_brands_for_reports() -> list[dict[str, Any]]:
         """Return all brands that have a manifest — these get weekly reports."""
-        conn = psycopg2.connect(_DB_URL)
+        conn = psycopg2.connect(_dsn(_DB_URL))
         brands: list[dict[str, Any]] = []
         try:
             with conn.cursor() as cur:
@@ -146,7 +153,7 @@ def dag_weekly_report() -> None:
         import httpx
         import psycopg2
 
-        conn = psycopg2.connect(_DB_URL)
+        conn = psycopg2.connect(_dsn(_DB_URL))
         sent = 0
 
         try:
