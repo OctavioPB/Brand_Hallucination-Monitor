@@ -59,7 +59,7 @@
     {
       "name": "content_hash",
       "type": "string",
-      "doc": "SHA-256 of raw_text, used for deduplication."
+      "doc": "SHA-256 of the brand and raw_text, used for deduplication."
     },
     {
       "name": "published_at",

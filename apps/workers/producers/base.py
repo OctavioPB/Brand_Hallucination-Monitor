@@ -99,6 +99,8 @@ class BaseProducer(abc.ABC):
         """Convenience builder that fills in brand fields from config."""
         return BrandMentionEvent.from_raw_text(
             brand_name=self.config.brand_name,
+            brand_id=self.config.brand_id,
+            organization_id=self.config.organization_id,
             raw_text=raw_text,
             source_type=self.source_type,
             source_url=source_url,

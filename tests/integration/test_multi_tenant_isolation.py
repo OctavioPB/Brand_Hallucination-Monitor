@@ -324,3 +324,47 @@ class TestRoleEnforcement:
         assert resp.status_code == 201
         assert "raw_key" in resp.json()
         assert resp.json()["raw_key"].startswith("hk_")
+
+
+class TestGraphIsolation:
+    async def test_graph_is_only_readable_by_the_brand_owner(
+        self, client: AsyncClient, db_session: AsyncSession
+    ) -> None:
+        from apps.api.graph.client import get_neo4j_client
+        from apps.api.main import app
+
+        brand = await _create_brand(db_session, "org-a", "BrandA", "brand-a")
+        url = f"/api/v1/brands/{brand.id}/hallucination-history"
+        app.dependency_overrides[get_neo4j_client] = lambda: None
+
+        assert (await client.get(url)).status_code == 401
+        _override_auth(client, "org-b")
+        assert (await client.get(url)).status_code == 404
+        # The owner gets past the check and reaches the (absent) graph.
+        _override_auth(client, "org-a")
+        assert (await client.get(url)).status_code == 503
+
+
+def test_operations_without_an_organization_login_are_listed() -> None:
+    """Adding a public endpoint must be a decision: list it here, or require a login."""
+    from apps.api.main import app
+
+    operations = {
+        f"{method.upper()} {path}": operation
+        for path, methods in app.openapi()["paths"].items()
+        for method, operation in methods.items()
+    }
+    # Admin endpoints use their own X-Admin-Secret header.
+    public = {
+        name
+        for name, operation in operations.items()
+        if not operation.get("security") and "/api/v1/admin/" not in name
+    }
+    assert len(operations) > 50
+    assert public == {
+        "GET /health",
+        "GET /api/v1/status",
+        "POST /api/v1/onboarding/signup",
+        "POST /api/v1/onboarding/demo/seed",
+        "GET /api/v1/onboarding/demo/access",
+    }

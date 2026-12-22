@@ -1,6 +1,7 @@
 """Routing Consumer — inspects enriched events and routes to final topic(s).
 
-Reads from brand.mentions.enriched (after enrichment pass, i.e. brand_id is set).
+Reads from brand.mentions.enriched. Only events that carry a brand and an organization are
+routed; the enrichment consumer completes the others.
 Routes each event to:
 - embeddings.pending  → always (for vector ETL in Sprint 3)
 - hallucination.alerts → if event text triggers a hallucination heuristic
@@ -103,7 +104,7 @@ class RoutingConsumer(BaseConsumer):
             self._redis.set(f"routed:{content_hash}", "1", ex=_IDEMPOTENCY_TTL_SECONDS, nx=True)
 
     def process_message(self, event: BrandMentionEvent, raw_msg: Message) -> None:
-        if not event.brand_id:
+        if not (event.brand_id and event.organization_id):
             # Not yet enriched — skip, enrichment consumer will re-publish
             self._skipped += 1
             return

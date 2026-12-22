@@ -108,9 +108,8 @@ def embedding_batch() -> None:
             db_url=_dsn(_DB_URL),
         )
 
-        items = [(e["id"], e["raw_text"]) for e in events]
-        hash_to_vec = svc.embed_batch(
-            items=items,
+        hash_to_vec = svc.embed_mentions(
+            events,
             dag_run_id=run_id,
             job_type="brand_mention",
         )

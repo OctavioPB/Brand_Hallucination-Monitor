@@ -64,6 +64,26 @@ class EmbeddingService:
     # Public interface
     # ------------------------------------------------------------------
 
+    def embed_mentions(
+        self,
+        mentions: list[dict[str, Any]],
+        dag_run_id: str = "celery",
+        job_type: str = "brand_mention",
+    ) -> dict[str, list[float]]:
+        """Embed mentions (`content_hash`, `raw_text`) and key the vectors by content_hash.
+
+        `embed_batch` keys by text, so two brands that share an article share one embedding
+        call. The mention's content_hash also covers the brand, so the two keys differ.
+        """
+        by_text = self.embed_batch(
+            [(m["content_hash"], m["raw_text"]) for m in mentions], dag_run_id, job_type
+        )
+        return {
+            m["content_hash"]: by_text[_sha256(m["raw_text"])]
+            for m in mentions
+            if _sha256(m["raw_text"]) in by_text
+        }
+
     def embed_batch(
         self,
         items: list[tuple[str, str]],

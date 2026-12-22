@@ -108,9 +108,8 @@ def competitor_benchmark() -> None:
         )
         qdrant = QdrantStore(url=_QDRANT_URL)
 
-        items = [(m["id"], m["raw_text"]) for m in mentions]
-        hash_to_vec = svc.embed_batch(
-            items=items,
+        hash_to_vec = svc.embed_mentions(
+            mentions,
             dag_run_id=run_id,
             job_type="competitor",
         )

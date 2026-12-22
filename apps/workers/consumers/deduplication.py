@@ -1,6 +1,6 @@
 """Deduplication Consumer — drops duplicate brand mention events.
 
-Deduplication strategy: Redis SETEX on content_hash (SHA-256 of raw_text).
+Deduplication strategy: Redis SETEX on content_hash (SHA-256 of brand and raw_text).
 - TTL = 30 days (covers typical re-ingestion windows).
 - On duplicate → message is committed and counted as `skipped` (not DLQ'd).
 - On Redis failure → fail-open: message passes through with a WARNING log.

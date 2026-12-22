@@ -9,6 +9,31 @@ from unittest.mock import patch
 
 import pytest
 
+from apps.api.auth.context import OrgContext, get_org_context
+from apps.api.main import app
+
+
+@pytest.fixture(autouse=True)
+def _signed_in():
+    app.dependency_overrides[get_org_context] = lambda: OrgContext("org-a", "user", "admin")
+    yield
+    app.dependency_overrides.pop(get_org_context, None)
+
+
+class TestTenancy:
+    PAYLOAD = {"brand_name": "AcmeCorp", "raw_text": "AcmeCorp news", "source_type": "manual"}
+
+    @pytest.mark.asyncio
+    async def test_requires_authentication(self, client):
+        app.dependency_overrides.pop(get_org_context)
+        assert (await client.post("/api/v1/mentions", json=self.PAYLOAD)).status_code == 401
+
+    @pytest.mark.asyncio
+    async def test_mention_belongs_to_the_caller_organization(self, client):
+        with patch("apps.api.routers.mentions._publish_sync") as publish:
+            await client.post("/api/v1/mentions", json=self.PAYLOAD)
+        assert publish.call_args[0][0].organization_id == "org-a"
+
 
 class TestMentionCreateEndpoint:
     @pytest.mark.asyncio

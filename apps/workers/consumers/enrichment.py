@@ -1,12 +1,14 @@
-"""Enrichment Consumer — adds brand_id, organization_id, and competitor flags.
+"""Enrichment Consumer — completes events that lack a brand_id or organization_id.
 
-Reads from brand.mentions.enriched (post-dedup), writes back to the same
-topic (or alternatively to a dedicated enriched-v2 topic in future sprints).
+Reads from brand.mentions.enriched (post-dedup) and publishes the completed event to the
+same topic, where the routing consumer picks it up. Because it also receives its own
+output, it must skip events that are already complete; otherwise it would republish them
+forever.
 
-Brand lookup strategy:
-1. Check Redis cache (key: `brand:name:{normalized_name}`, TTL 5 min).
-2. On miss → query PostgreSQL `brands` table, populate cache.
-3. If brand not found → route to DLQ with reason `brand_not_found`.
+Producers normally know the brand, so most events need nothing. The rest are looked up in
+the `brands` table by name. If several brands share the name, the event goes to the DLQ
+(`brand_ambiguous`): guessing could hand one customer's mentions to another. The result is
+not cached, since a second brand with the same name can be added at any time.
 
 Why sync DB access: this consumer runs in a Celery worker thread, not in
 FastAPI's async loop. Using `psycopg2` directly is correct here.
@@ -15,37 +17,30 @@ FastAPI's async loop. Using `psycopg2` directly is correct here.
 from __future__ import annotations
 
 import contextlib
-import json
 from typing import Any
 
 import structlog
 from confluent_kafka import Message
-from redis import Redis
 
 from apps.api.config import get_settings
 from apps.workers.consumers.base import BaseConsumer
-from apps.workers.kafka.schemas import BrandMentionEvent
+from apps.workers.kafka.client import send_to_dlq
+from apps.workers.kafka.schemas import BrandMentionEvent, mention_hash
 from apps.workers.kafka.topics import Topics
 from ml.db import libpq_dsn
 
 logger = structlog.get_logger(__name__)
 settings = get_settings()
 
-_BRAND_CACHE_TTL: int = 300  # 5 minutes
-_BRAND_CACHE_PREFIX: str = "brand:name:"
-
 
 class EnrichmentConsumer(BaseConsumer):
-    """Reads deduplicated events, enriches with brand/org IDs, re-publishes."""
+    """Adds brand and organization IDs to the events that lack them."""
 
     group_id = "hallucin8-enrichment-consumer"
     input_topics = [Topics.BRAND_MENTIONS_ENRICHED]
 
-    def __init__(self, redis_client: Redis | None = None, **kwargs: object) -> None:
+    def __init__(self, **kwargs: object) -> None:
         super().__init__(**kwargs)  # type: ignore[arg-type]
-        self._redis: Redis = redis_client or Redis.from_url(
-            settings.redis_url, decode_responses=True
-        )
         self._db_conn = self._build_db_connection()
 
     def _build_db_connection(self) -> Any:
@@ -60,70 +55,64 @@ class EnrichmentConsumer(BaseConsumer):
             return None
 
     def process_message(self, event: BrandMentionEvent, raw_msg: Message) -> None:
-        brand_info = self._lookup_brand(event.brand_name)
+        if event.brand_id and event.organization_id:
+            self._skipped += 1
+            return
 
-        if brand_info is None:
-            from apps.workers.kafka.client import send_to_dlq
-
+        matches = self._find_brands(event)
+        if len(matches) != 1:
+            reason = "brand_ambiguous" if matches else "brand_not_found"
             send_to_dlq(
                 self._producer,
                 original_topic=raw_msg.topic() or "unknown",
                 raw_bytes=raw_msg.value() or b"",
-                reason=f"brand_not_found:{event.brand_name}",
+                reason=f"{reason}:{event.brand_name}",
             )
             self._failed += 1
             return
 
-        enriched = event.model_copy(
-            update={
-                "brand_id": brand_info["brand_id"],
-                "organization_id": brand_info["organization_id"],
-            }
-        )
-
-        # Publish enriched event — routing consumer picks this up
+        brand_id, organization_id = matches[0]
         self._producer.produce(
             topic=Topics.BRAND_MENTIONS_ENRICHED,
-            value=enriched,
-            key=enriched.brand_id,
+            value=event.model_copy(
+                update={
+                    "brand_id": brand_id,
+                    "organization_id": organization_id,
+                    "content_hash": mention_hash(brand_id, event.raw_text),
+                }
+            ),
+            key=brand_id,
         )
         self._processed += 1
 
-    def _lookup_brand(self, brand_name: str) -> dict[str, str] | None:
-        """Returns {'brand_id': ..., 'organization_id': ...} or None."""
-        cache_key = f"{_BRAND_CACHE_PREFIX}{brand_name.lower().strip()}"
-
-        # 1. Redis cache
-        try:
-            cached = self._redis.get(cache_key)
-            if cached:
-                info: dict[str, str] = json.loads(cached)
-                return info
-        except Exception as exc:
-            logger.warning("Redis cache read failed", error=str(exc))
-
-        # 2. PostgreSQL
+    def _find_brands(self, event: BrandMentionEvent) -> list[tuple[str, str]]:
+        """Return (brand_id, organization_id) of at most two brands matching the event."""
         if self._db_conn is None:
-            return None
+            return []
         try:
             with self._db_conn.cursor() as cur:
                 cur.execute(
-                    "SELECT id::text, organization_id FROM brands WHERE LOWER(name) = LOWER(%s) LIMIT 1",
-                    (brand_name,),
+                    """
+                    SELECT id::text, organization_id FROM brands
+                    WHERE LOWER(name) = LOWER(%(name)s)
+                      AND (%(org)s = '' OR organization_id = %(org)s)
+                      AND (%(brand)s = '' OR id::text = %(brand)s)
+                    LIMIT 2
+                    """,
+                    {
+                        "name": event.brand_name.strip(),
+                        "org": event.organization_id,
+                        "brand": event.brand_id,
+                    },
                 )
-                row = cur.fetchone()
-                if row is None:
-                    return None
-                result = {"brand_id": row[0], "organization_id": row[1]}
-                # Populate cache
-                with contextlib.suppress(Exception):
-                    self._redis.set(cache_key, json.dumps(result), ex=_BRAND_CACHE_TTL)
-                return result
+                return list(cur.fetchall())
         except Exception as exc:
-            logger.error("DB brand lookup failed", error=str(exc), brand_name=brand_name)
-            return None
+            logger.error("DB brand lookup failed", error=str(exc), brand_name=event.brand_name)
+            with contextlib.suppress(Exception):
+                self._db_conn.rollback()
+            return []
 
     def __del__(self) -> None:
-        if self._db_conn:
+        if getattr(self, "_db_conn", None):
             with contextlib.suppress(Exception):
                 self._db_conn.close()

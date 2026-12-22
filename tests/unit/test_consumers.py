@@ -152,6 +152,89 @@ class TestRoutingConsumer:
 
 
 # ---------------------------------------------------------------------------
+# EnrichmentConsumer
+# ---------------------------------------------------------------------------
+class TestEnrichmentConsumer:
+    def _make_consumer(self, rows):
+        from apps.workers.consumers.enrichment import EnrichmentConsumer
+
+        db = MagicMock()
+        db.cursor.return_value.__enter__.return_value.fetchall.return_value = rows
+        producer = FakeProducerClient()
+        with patch.object(EnrichmentConsumer, "_build_db_connection", return_value=db):
+            consumer = EnrichmentConsumer(consumer=MagicMock(), producer_client=producer)
+        return consumer, producer, db
+
+    def test_does_not_republish_its_own_output(self):
+        consumer, producer, _ = self._make_consumer([("brand-1", "org-1")])
+        event = _make_event()
+        consumer.process_message(event, _make_raw_msg(event))
+        enriched = producer.produced[0]["value"]
+        assert (enriched.brand_id, enriched.organization_id) == ("brand-1", "org-1")
+
+        # It reads the topic it writes to, so it receives this event again.
+        consumer.process_message(enriched, _make_raw_msg(enriched))
+        assert len(producer.produced) == 1
+        assert consumer._skipped == 1
+
+    def test_ambiguous_name_is_not_assigned_to_anyone(self):
+        consumer, producer, _ = self._make_consumer([("brand-1", "org-1"), ("brand-2", "org-2")])
+        event = _make_event()
+        consumer.process_message(event, _make_raw_msg(event))
+        assert [p["topic"] for p in producer.produced] == [Topics.MENTIONS_DLQ]
+        assert "brand_ambiguous" in str(producer.produced[0]["value"])
+
+    def test_unknown_brand_goes_to_dlq(self):
+        consumer, producer, _ = self._make_consumer([])
+        event = _make_event()
+        consumer.process_message(event, _make_raw_msg(event))
+        assert [p["topic"] for p in producer.produced] == [Topics.MENTIONS_DLQ]
+        assert "brand_not_found" in str(producer.produced[0]["value"])
+
+    def test_lookup_is_limited_to_the_event_organization(self):
+        consumer, _, db = self._make_consumer([("brand-1", "org-1")])
+        event = _make_event(organization_id="org-1")
+        consumer.process_message(event, _make_raw_msg(event))
+        params = db.cursor.return_value.__enter__.return_value.execute.call_args[0][1]
+        assert params["org"] == "org-1"
+
+
+class TestMentionsStaySeparatePerBrand:
+    def test_same_article_has_one_hash_per_brand(self):
+        first = _make_event(brand_id="brand-1", organization_id="org-1")
+        second = _make_event(brand_id="brand-2", organization_id="org-2")
+        assert first.raw_text == second.raw_text
+        assert first.content_hash != second.content_hash
+        assert first.content_hash == _make_event(brand_id="brand-1").content_hash
+
+    def test_same_name_in_two_organizations_has_two_hashes(self):
+        assert (
+            _make_event(organization_id="org-1").content_hash
+            != _make_event(organization_id="org-2").content_hash
+        )
+
+    def test_vectors_are_keyed_by_mention_and_embedded_once(self):
+        from ml.embeddings.service import EmbeddingService, _sha256
+
+        service = EmbeddingService.__new__(EmbeddingService)
+        mentions = [{"content_hash": h, "raw_text": "same"} for h in ("a", "b")]
+        with patch.object(service, "embed_batch", return_value={_sha256("same"): [1.0]}):
+            assert service.embed_mentions(mentions) == {"a": [1.0], "b": [1.0]}
+
+    def test_producers_pass_on_brand_and_organization(self):
+        from apps.workers.kafka.schemas import ReviewEvent, ReviewPlatform
+        from apps.workers.producers.rss import RssProducer, RssProducerConfig
+
+        config = RssProducerConfig(brand_name="AcmeCorp", brand_id="b", organization_id="o")
+        event = RssProducer(config, producer_client=FakeProducerClient()).make_event(raw_text="x")
+        review = ReviewEvent(
+            brand_id="b", organization_id="o", platform=ReviewPlatform.G2, review_id="1", body="x"
+        ).to_brand_mention("AcmeCorp")
+        for mention in (event, review):
+            assert (mention.brand_id, mention.organization_id) == ("b", "o")
+
+
+# ---------------------------------------------------------------------------
 # Topics constants
 # ---------------------------------------------------------------------------
 class TestTopics:

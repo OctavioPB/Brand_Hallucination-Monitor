@@ -44,6 +44,16 @@ class ReviewPlatform(StrEnum):
 # ---------------------------------------------------------------------------
 # Event models
 # ---------------------------------------------------------------------------
+def mention_hash(brand: str, text: str) -> str:
+    """Identify a mention within one brand.
+
+    Deduplication, the unique index on brand_mentions and Qdrant point ids all use this
+    value. Hashing the text alone would let one customer's copy of an article discard
+    another's.
+    """
+    return hashlib.sha256(f"{brand.strip().lower()}\n{text}".encode()).hexdigest()
+
+
 class BrandMentionEvent(BaseModel):
     """Matches brand_mention_event.avsc — published to brand.mentions.raw."""
 
@@ -56,14 +66,16 @@ class BrandMentionEvent(BaseModel):
     source_id: str | None = None
     title: str | None = None
     raw_text: str
-    content_hash: str = ""  # auto-computed from raw_text if empty
+    content_hash: str = ""  # mention_hash(brand, raw_text), computed if empty
     published_at: int | None = None  # epoch ms
     ingested_at: int = Field(default_factory=lambda: int(datetime.now(UTC).timestamp() * 1000))
     schema_version: str = "1.0.0"
 
     def model_post_init(self, __context: object) -> None:
         if not self.content_hash:
-            self.content_hash = hashlib.sha256(self.raw_text.encode()).hexdigest()
+            self.content_hash = mention_hash(
+                self.brand_id or f"{self.organization_id}/{self.brand_name}", self.raw_text
+            )
 
     @classmethod
     def from_raw_text(
@@ -76,9 +88,13 @@ class BrandMentionEvent(BaseModel):
         source_id: str | None = None,
         title: str | None = None,
         published_at: datetime | None = None,
+        brand_id: str = "",
+        organization_id: str = "",
     ) -> BrandMentionEvent:
         return cls(
             brand_name=brand_name,
+            brand_id=brand_id,
+            organization_id=organization_id,
             raw_text=raw_text,
             source_type=source_type,
             source_url=source_url,
@@ -146,6 +162,8 @@ class ReviewEvent(BaseModel):
         """Convert a ReviewEvent to a BrandMentionEvent for the unified pipeline."""
         return BrandMentionEvent(
             brand_name=brand_name,
+            brand_id=self.brand_id,
+            organization_id=self.organization_id,
             raw_text=f"{self.title or ''}\n{self.body}".strip(),
             source_type=SourceType.REVIEW,
             source_url=self.source_url,

@@ -14,6 +14,7 @@ from functools import lru_cache
 import structlog
 from fastapi import APIRouter, HTTPException, status
 
+from apps.api.auth.context import OrgContextDep
 from apps.api.models.mention import MentionCreate, MentionResponse
 from apps.workers.kafka.client import ProducerClient
 from apps.workers.kafka.schemas import BrandMentionEvent
@@ -46,9 +47,10 @@ def _publish_sync(event: BrandMentionEvent) -> None:
         "don't fit the RSS/Reddit/Review producer pipeline."
     ),
 )
-async def create_mention(payload: MentionCreate) -> MentionResponse:
+async def create_mention(payload: MentionCreate, org_ctx: OrgContextDep) -> MentionResponse:
     event = BrandMentionEvent.from_raw_text(
         brand_name=payload.brand_name,
+        organization_id=org_ctx.organization_id,
         raw_text=payload.raw_text,
         source_type=payload.source_type,
         source_url=payload.source_url,

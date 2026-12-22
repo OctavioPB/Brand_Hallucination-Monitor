@@ -10,6 +10,7 @@ from apps.workers.kafka.schemas import (
     ReviewEvent,
     ReviewPlatform,
     SourceType,
+    mention_hash,
 )
 
 
@@ -18,7 +19,7 @@ class TestBrandMentionEvent:
         event = BrandMentionEvent(
             brand_name="Acme", raw_text="Hello Acme!", source_type=SourceType.MANUAL
         )
-        expected = hashlib.sha256(b"Hello Acme!").hexdigest()
+        expected = mention_hash("/Acme", "Hello Acme!")
         assert event.content_hash == expected
 
     def test_explicit_content_hash_preserved(self):

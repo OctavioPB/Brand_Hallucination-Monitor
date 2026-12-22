@@ -1,11 +1,16 @@
 """Graph API router — 4 typed endpoints over the Neo4j knowledge graph."""
 
 import asyncio
+import uuid
 from typing import Annotated
 
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from apps.api.auth.context import OrgContextDep
+from apps.api.database import get_db
 from apps.api.graph.client import Neo4jClient, get_neo4j_client
 from apps.api.graph.queries import (
     ClusterRanking,
@@ -17,8 +22,25 @@ from apps.api.graph.queries import (
     get_hallucination_history,
     get_intent_cluster_ranking,
 )
+from apps.api.models.brand import BrandORM
 
-router = APIRouter(prefix="/api/v1/brands", tags=["graph"])
+
+async def _require_own_brand(
+    brand_id: uuid.UUID, org_ctx: OrgContextDep, db: Annotated[AsyncSession, Depends(get_db)]
+) -> None:
+    """The graph is not split by organization, so check who owns the brand before querying."""
+    owned = await db.scalar(
+        select(BrandORM.id).where(
+            BrandORM.id == brand_id, BrandORM.organization_id == org_ctx.organization_id
+        )
+    )
+    if owned is None:
+        raise HTTPException(status_code=404, detail="Brand not found")
+
+
+router = APIRouter(
+    prefix="/api/v1/brands", tags=["graph"], dependencies=[Depends(_require_own_brand)]
+)
 
 logger = structlog.get_logger(__name__)
 

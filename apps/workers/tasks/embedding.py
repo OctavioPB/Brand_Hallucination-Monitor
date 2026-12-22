@@ -75,7 +75,7 @@ def generate_embedding(
     Args:
         brand_id: UUID of the brand.
         text: Raw mention text to embed.
-        source_hash: SHA-256 of the text (content_hash from BrandMentionEvent).
+        source_hash: content_hash from BrandMentionEvent (covers brand and text).
         organization_id: Tenant ID.
         source_type: e.g. "rss", "reddit", "manual".
         brand_name: Human-readable brand name for Qdrant payload.
@@ -86,9 +86,8 @@ def generate_embedding(
     try:
         svc, qdrant = _get_services()
 
-        items = [(brand_id, text)]
-        hash_to_vec = svc.embed_batch(
-            items=items,
+        hash_to_vec = svc.embed_mentions(
+            [{"content_hash": source_hash, "raw_text": text}],
             dag_run_id=f"celery:{self.request.id}",
             job_type="brand_mention",
         )
