@@ -65,6 +65,7 @@ dev = [
     "factory-boy>=3.3.0",
     "aiosqlite>=0.20.0",   # async SQLite for unit tests
     "pytest-mock>=3.14.0", # mock Kafka in unit tests
+    "respx>=0.21.0",       # mock AI provider HTTP calls
 ]
 
 [tool.hatch.build.targets.wheel]

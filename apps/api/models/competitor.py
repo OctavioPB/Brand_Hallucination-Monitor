@@ -1,6 +1,7 @@
 """Competitor domain models (Pydantic v2) and ORM mapping."""
 import uuid
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, Field
 from sqlalchemy import DateTime, ForeignKey, String
@@ -9,6 +10,9 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
 
 from apps.api.database import Base
+
+if TYPE_CHECKING:
+    from apps.api.models.brand import BrandORM
 
 
 # -----------------------------------------------------------------------

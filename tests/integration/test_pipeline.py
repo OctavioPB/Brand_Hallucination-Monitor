@@ -77,6 +77,14 @@ class InMemoryRedis:
         return self._store.get(key)
 
 
+@pytest.fixture(autouse=True)
+def _no_real_redis(monkeypatch):
+    """RoutingConsumer opens its own Redis connection; keep the tests offline."""
+    from apps.workers.consumers.routing import RoutingConsumer
+
+    monkeypatch.setattr(RoutingConsumer, "_build_redis_connection", lambda self: None)
+
+
 class TestEndToEndPipeline:
     N_MENTIONS = 120  # > 100 as required by PLAN.md DoD
 

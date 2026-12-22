@@ -2,7 +2,7 @@
 import hashlib
 import uuid
 from datetime import date, datetime
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import DateTime, String, Text
@@ -11,6 +11,9 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
 
 from apps.api.database import Base
+
+if TYPE_CHECKING:
+    from apps.api.models.competitor import CompetitorORM
 
 
 # -----------------------------------------------------------------------
