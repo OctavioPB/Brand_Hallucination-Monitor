@@ -9,11 +9,13 @@ Routes each event to:
 The consumer also persists each mention to the `brand_mentions` PostgreSQL
 table for audit trail and retry-ability.
 """
+
 from __future__ import annotations
 
+import contextlib
 import json
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import structlog
 from confluent_kafka import Message
@@ -30,8 +32,17 @@ _IDEMPOTENCY_TTL_SECONDS = 172_800  # 48h
 
 # Simple keyword heuristic for Sprint 2 — replaced by ML classifier in Sprint 5
 _HALLUCINATION_KEYWORDS = [
-    "false", "incorrect", "wrong", "lie", "fake", "doesn't exist",
-    "not real", "made up", "confusing", "mistaken", "actually",
+    "false",
+    "incorrect",
+    "wrong",
+    "lie",
+    "fake",
+    "doesn't exist",
+    "not real",
+    "made up",
+    "confusing",
+    "mistaken",
+    "actually",
 ]
 
 
@@ -49,20 +60,28 @@ class RoutingConsumer(BaseConsumer):
     def _build_redis_connection(self) -> object | None:
         try:
             import redis as redis_lib
+
             from apps.api.config import get_settings
+
             return redis_lib.from_url(get_settings().redis_url)
         except Exception as exc:
-            logger.warning("Routing consumer: Redis unavailable — idempotency disabled", error=str(exc))
+            logger.warning(
+                "Routing consumer: Redis unavailable — idempotency disabled", error=str(exc)
+            )
             return None
 
     def _build_db_connection(self) -> object | None:
         from apps.api.config import get_settings
+
         settings = get_settings()
         try:
             import psycopg2
+
             return psycopg2.connect(libpq_dsn(settings.database_url_sync))
         except Exception as exc:
-            logger.warning("Routing consumer: DB unavailable — mentions not persisted", error=str(exc))
+            logger.warning(
+                "Routing consumer: DB unavailable — mentions not persisted", error=str(exc)
+            )
             return None
 
     def _is_already_processed(self, content_hash: str) -> bool:
@@ -79,10 +98,8 @@ class RoutingConsumer(BaseConsumer):
         """Set the idempotency guard in Redis with a 48h TTL."""
         if self._redis is None:
             return
-        try:
+        with contextlib.suppress(Exception):
             self._redis.set(f"routed:{content_hash}", "1", ex=_IDEMPOTENCY_TTL_SECONDS, nx=True)
-        except Exception:
-            pass
 
     def process_message(self, event: BrandMentionEvent, raw_msg: Message) -> None:
         if not event.brand_id:
@@ -144,7 +161,7 @@ class RoutingConsumer(BaseConsumer):
         try:
             published_dt: datetime | None = None
             if event.published_at:
-                published_dt = datetime.fromtimestamp(event.published_at / 1000, tz=timezone.utc)
+                published_dt = datetime.fromtimestamp(event.published_at / 1000, tz=UTC)
 
             with self._db_conn.cursor() as cur:  # type: ignore[union-attr]
                 cur.execute(
@@ -181,14 +198,10 @@ class RoutingConsumer(BaseConsumer):
                 self._db_conn.commit()  # type: ignore[union-attr]
         except Exception as exc:
             logger.error("Failed to persist mention to DB", error=str(exc))
-            try:
+            with contextlib.suppress(Exception):
                 self._db_conn.rollback()  # type: ignore[union-attr]
-            except Exception:
-                pass
 
     def __del__(self) -> None:
         if self._db_conn:
-            try:
+            with contextlib.suppress(Exception):
                 self._db_conn.close()  # type: ignore[union-attr]
-            except Exception:
-                pass

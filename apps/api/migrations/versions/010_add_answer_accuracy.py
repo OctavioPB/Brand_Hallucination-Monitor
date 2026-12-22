@@ -6,6 +6,7 @@ the monitored brand and only told apart by a ":competitor:<id>" tag in dag_run_i
 Revision ID: 010
 Revises: 009
 """
+
 from __future__ import annotations
 
 import sqlalchemy as sa
@@ -30,8 +31,10 @@ def _owned() -> list[sa.Column]:
         _id(),
         sa.Column("organization_id", sa.String(128), nullable=False),
         sa.Column(
-            "brand_id", sa.UUID(as_uuid=True),
-            sa.ForeignKey("brands.id", ondelete="CASCADE"), nullable=False,
+            "brand_id",
+            sa.UUID(as_uuid=True),
+            sa.ForeignKey("brands.id", ondelete="CASCADE"),
+            nullable=False,
         ),
         sa.Column(
             "created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
@@ -75,8 +78,10 @@ def upgrade() -> None:
         "claim_findings",
         *_owned(),
         sa.Column(
-            "probe_result_id", sa.UUID(as_uuid=True),
-            sa.ForeignKey("probe_results.id", ondelete="CASCADE"), nullable=False,
+            "probe_result_id",
+            sa.UUID(as_uuid=True),
+            sa.ForeignKey("probe_results.id", ondelete="CASCADE"),
+            nullable=False,
         ),
         sa.Column("claim", sa.Text, nullable=False),
         sa.Column("quote", sa.Text, nullable=False),
@@ -123,8 +128,10 @@ def upgrade() -> None:
         "incident_events",
         _id(),
         sa.Column(
-            "incident_id", sa.UUID(as_uuid=True),
-            sa.ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False,
+            "incident_id",
+            sa.UUID(as_uuid=True),
+            sa.ForeignKey("incidents.id", ondelete="CASCADE"),
+            nullable=False,
         ),
         sa.Column("seq", sa.Integer, nullable=False),
         sa.Column("event_type", sa.String(32), nullable=False),
@@ -158,7 +165,13 @@ def downgrade() -> None:
     op.drop_column("sps_scores", "competitor_id")
     op.drop_index("ix_probe_results_scan_job_id", table_name="probe_results")
     for column in (
-        "verified_by", "model_reported", "citations", "is_control", "language", "mode",
-        "prompt_key", "scan_job_id",
+        "verified_by",
+        "model_reported",
+        "citations",
+        "is_control",
+        "language",
+        "mode",
+        "prompt_key",
+        "scan_job_id",
     ):
         op.drop_column("probe_results", column)

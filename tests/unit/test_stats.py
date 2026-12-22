@@ -1,9 +1,11 @@
 """Statistics: reference values and simulated guarantees (fixed seeds)."""
+
 from __future__ import annotations
 
 import random
 
 import pytest
+
 from ml.stats.monitoring import ErrorRateDetector, detect_increase, normalised_entropy
 from ml.stats.rates import (
     RateEstimate,
@@ -70,8 +72,10 @@ def test_calibration_recovers_the_true_rate() -> None:
         unflagged = [w for w, f in zip(claims, flags, strict=True) if not f]
         result = calibrated_rate(
             _rate(sum(flags), 1000),
-            flagged_correct=sum(rng.sample(flagged, 60)), flagged_labels=60,
-            unflagged_wrong=sum(rng.sample(unflagged, 60)), unflagged_labels=60,
+            flagged_correct=sum(rng.sample(flagged, 60)),
+            flagged_labels=60,
+            unflagged_wrong=sum(rng.sample(unflagged, 60)),
+            unflagged_labels=60,
         )
         assert result
         estimates.append(result.rate)
@@ -81,9 +85,16 @@ def test_calibration_recovers_the_true_rate() -> None:
 
 
 def test_calibration_needs_labels_in_both_groups() -> None:
-    assert calibrated_rate(
-        _rate(10, 100), flagged_correct=5, flagged_labels=50, unflagged_wrong=0, unflagged_labels=19
-    ) is None
+    assert (
+        calibrated_rate(
+            _rate(10, 100),
+            flagged_correct=5,
+            flagged_labels=50,
+            unflagged_wrong=0,
+            unflagged_labels=19,
+        )
+        is None
+    )
 
 
 def test_difference_in_differences_removes_model_wide_change() -> None:

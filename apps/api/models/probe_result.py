@@ -1,4 +1,5 @@
 """ProbeResult ORM — persists each LLM probe call for audit trail."""
+
 import uuid
 from datetime import datetime
 from decimal import Decimal

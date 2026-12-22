@@ -14,6 +14,7 @@ All tasks are configured with:
 - task_time_limit=300 (5 min hard kill)
 - acks_late=True (message not acked until task completes successfully)
 """
+
 from __future__ import annotations
 
 import structlog
@@ -112,8 +113,8 @@ def run_review_producer(
     organization_id: str = "",
 ) -> dict[str, int]:
     """Fetch public review feeds (Trustpilot, G2) and publish to Kafka."""
-    from apps.workers.producers.review import ReviewFeedConfig, ReviewProducer, ReviewProducerConfig
     from apps.workers.kafka.schemas import ReviewPlatform
+    from apps.workers.producers.review import ReviewFeedConfig, ReviewProducer, ReviewProducerConfig
 
     feeds = [
         ReviewFeedConfig(

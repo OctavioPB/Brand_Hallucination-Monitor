@@ -61,11 +61,9 @@ jobs:
 
       - name: Lint style (ruff)
         run: ruff check apps/ tests/
-        continue-on-error: true  # existing style warnings; make blocking once fixed
 
       - name: Format check (ruff)
         run: ruff format --check apps/ tests/
-        continue-on-error: true  # most files are not formatted yet
 
       - name: Type check (mypy)
         run: mypy apps/api apps/workers

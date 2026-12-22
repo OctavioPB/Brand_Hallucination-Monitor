@@ -1,4 +1,5 @@
 """Celery task that runs a scan job created by POST /api/v1/scan-jobs or the daily DAG."""
+
 from __future__ import annotations
 
 import asyncio
@@ -8,18 +9,19 @@ from datetime import UTC, datetime
 from typing import Any
 
 import structlog
+from celery import shared_task
+from sqlalchemy import create_engine, func, select
+from sqlalchemy.orm import Session
+
 from apps.api.config import Settings, get_settings
 from apps.api.models.accuracy import ClaimFindingORM
 from apps.api.models.brand import BrandORM
 from apps.api.models.probe_result import ProbeResultORM
 from apps.api.models.scan_job import ScanJobORM, ScanJobStatus, ScanJobType
 from apps.workers.services.probe_pipeline import ScanConfigError, run_probe_scan
-from celery import shared_task
 from ml.db import libpq_dsn
 from ml.hallucination.claims import ERROR_VERDICTS
 from ml.llm.client import LLMClient
-from sqlalchemy import create_engine, func, select
-from sqlalchemy.orm import Session
 
 logger = structlog.get_logger(__name__)
 
@@ -34,10 +36,11 @@ def is_weekly(job_type: str, now: datetime | None = None) -> bool:
 
 
 async def _deliver_alerts(alert_ids: list[uuid.UUID], settings: Settings) -> None:
-    from apps.api.models.db import AlertORM
-    from apps.api.services.alert_dispatcher import AlertDispatcher
     from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
     from sqlalchemy.pool import NullPool
+
+    from apps.api.models.db import AlertORM
+    from apps.api.services.alert_dispatcher import AlertDispatcher
 
     # Own engine: the API's pool belongs to a different event loop.
     engine = create_async_engine(settings.database_url, poolclass=NullPool)
@@ -55,15 +58,19 @@ def _write_graph(session: Session, scan_id: uuid.UUID, settings: Settings) -> No
     from apps.api.graph.client import Neo4jClient
     from apps.api.graph.queries import write_hallucination_to_graph
 
-    rows = session.execute(
-        select(ClaimFindingORM, ProbeResultORM.model_name)
-        .join(ProbeResultORM, ProbeResultORM.id == ClaimFindingORM.probe_result_id)
-        .where(
-            ProbeResultORM.scan_job_id == scan_id,
-            ProbeResultORM.is_control.is_(False),
-            ClaimFindingORM.verdict.in_(ERROR_VERDICTS),
+    rows = (
+        session.execute(
+            select(ClaimFindingORM, ProbeResultORM.model_name)
+            .join(ProbeResultORM, ProbeResultORM.id == ClaimFindingORM.probe_result_id)
+            .where(
+                ProbeResultORM.scan_job_id == scan_id,
+                ProbeResultORM.is_control.is_(False),
+                ClaimFindingORM.verdict.in_(ERROR_VERDICTS),
+            )
         )
-    ).tuples().all()
+        .tuples()
+        .all()
+    )
     if not rows:
         return
     asked = dict(
@@ -71,7 +78,9 @@ def _write_graph(session: Session, scan_id: uuid.UUID, settings: Settings) -> No
             select(ProbeResultORM.model_name, func.count())
             .where(ProbeResultORM.scan_job_id == scan_id, ProbeResultORM.is_control.is_(False))
             .group_by(ProbeResultORM.model_name)
-        ).tuples().all()
+        )
+        .tuples()
+        .all()
     )
     # An answer can repeat an error, so count distinct answers per error and model.
     wrong: dict[tuple[str, str], set[uuid.UUID]] = defaultdict(set)

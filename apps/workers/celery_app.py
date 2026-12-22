@@ -4,7 +4,6 @@ Tasks are defined in submodules (e.g., tasks/embedding.py) and registered
 via autodiscover_tasks. All I/O-bound tasks use async-to-sync bridging via
 asyncio.run() — never block the event loop directly inside a task.
 """
-import os
 
 from celery import Celery
 

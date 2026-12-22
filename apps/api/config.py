@@ -1,4 +1,5 @@
 """Application settings loaded from environment variables."""
+
 from functools import lru_cache
 
 from pydantic import Field
@@ -103,6 +104,7 @@ class Settings(BaseSettings):
     def cors_origins_list(self) -> list[str]:
         """Parse cors_origins — accepts comma-separated URLs or a JSON array string."""
         import json as _json
+
         v = self.cors_origins.strip()
         if not v:
             return ["http://localhost:3000"]

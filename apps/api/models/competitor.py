@@ -1,4 +1,5 @@
 """Competitor domain models (Pydantic v2) and ORM mapping."""
+
 import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING

@@ -10,12 +10,12 @@ platform-provided APIs. We never bypass robots.txt or ToS-protected content.
 If a platform removes its public feed, the producer falls back to no-op with
 a WARNING log.
 """
+
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
-from email.utils import parsedate_to_datetime
+from datetime import UTC, datetime
 
 import feedparser
 import structlog
@@ -39,7 +39,9 @@ class ReviewProducerConfig(ProducerConfig):
     review_feeds: list[ReviewFeedConfig] = field(default_factory=list)
 
     @classmethod
-    def with_trustpilot(cls, brand_name: str, trustpilot_domain: str, **kwargs: object) -> "ReviewProducerConfig":
+    def with_trustpilot(
+        cls, brand_name: str, trustpilot_domain: str, **kwargs: object
+    ) -> ReviewProducerConfig:
         """Convenience constructor for a Trustpilot-only config."""
         return cls(
             brand_name=brand_name,
@@ -53,7 +55,7 @@ class ReviewProducerConfig(ProducerConfig):
         )
 
     @classmethod
-    def with_g2(cls, brand_name: str, g2_slug: str, **kwargs: object) -> "ReviewProducerConfig":
+    def with_g2(cls, brand_name: str, g2_slug: str, **kwargs: object) -> ReviewProducerConfig:
         return cls(
             brand_name=brand_name,
             review_feeds=[
@@ -124,7 +126,7 @@ class ReviewProducer(BaseProducer):
             raw_date = entry.get(date_field)
             if raw_date:
                 try:
-                    published_at = datetime(*raw_date[:6], tzinfo=timezone.utc)
+                    published_at = datetime(*raw_date[:6], tzinfo=UTC)
                     break
                 except Exception:
                     continue

@@ -1,4 +1,5 @@
 """Kafka topic name constants — single source of truth for the whole project."""
+
 from dataclasses import dataclass
 
 

@@ -12,17 +12,17 @@ Tests cover:
   - deduplication: highest severity wins per attribute_slug
   - _extract_snippet positioning
 """
+
 from __future__ import annotations
 
 import json
 from pathlib import Path
 from typing import Any
-from unittest.mock import patch
 
 import pytest
 
 from apps.api.models.brand import BrandManifest
-from ml.hallucination.classifier import HallucinationClassifier, HallucinationResult
+from ml.hallucination.classifier import HallucinationClassifier
 
 _FIXTURES_PATH = Path(__file__).parents[2] / "data" / "fixtures" / "hallucination_test_cases.json"
 
@@ -41,6 +41,7 @@ def classifier() -> HallucinationClassifier:
 # Helper
 # ---------------------------------------------------------------------------
 
+
 def _make_manifest(data: dict[str, Any]) -> BrandManifest:
     return BrandManifest(**data)
 
@@ -52,6 +53,7 @@ def _severity_rank(s: str) -> int:
 # ---------------------------------------------------------------------------
 # Fixture-driven precision test (DoD gate)
 # ---------------------------------------------------------------------------
+
 
 class TestFixturePrecision:
     """Verify classifier precision > 0.85 on known fixture cases."""
@@ -70,7 +72,6 @@ class TestFixturePrecision:
             model_name=case["model_name"],
             embedding_fn=None,
         )
-        result_types = {r.hallucination_type for r in results}
 
         tp = 0
         for expected in case["expected_hallucinations"]:
@@ -81,9 +82,9 @@ class TestFixturePrecision:
             min_sev = _severity_rank(expected["min_severity"])
 
             matching = [
-                r for r in results
-                if r.hallucination_type == expected_type
-                and _severity_rank(r.severity) >= min_sev
+                r
+                for r in results
+                if r.hallucination_type == expected_type and _severity_rank(r.severity) >= min_sev
             ]
             if matching:
                 tp += 1
@@ -105,7 +106,8 @@ class TestFixturePrecision:
         for case in fixtures:
             # Only count expected types whose detectors run without embedding_fn
             active_expected = [
-                e for e in case["expected_hallucinations"]
+                e
+                for e in case["expected_hallucinations"]
                 if e["hallucination_type"] != "false_attribute"
             ]
             if not active_expected:
@@ -126,6 +128,7 @@ class TestFixturePrecision:
 # ---------------------------------------------------------------------------
 # Regulatory claim detector
 # ---------------------------------------------------------------------------
+
 
 class TestRegulatoryClaimDetector:
     def test_detects_hipaa_certified(self, classifier: HallucinationClassifier) -> None:
@@ -205,10 +208,9 @@ class TestRegulatoryClaimDetector:
 # Competitor confusion detector
 # ---------------------------------------------------------------------------
 
+
 class TestCompetitorConfusionDetector:
-    def test_detects_positive_competitor_mention(
-        self, classifier: HallucinationClassifier
-    ) -> None:
+    def test_detects_positive_competitor_mention(self, classifier: HallucinationClassifier) -> None:
         manifest = BrandManifest(
             true_attributes=["enterprise SaaS"],
             false_attributes=[],
@@ -269,6 +271,7 @@ class TestCompetitorConfusionDetector:
 # Sentiment drift detector
 # ---------------------------------------------------------------------------
 
+
 class TestSentimentDriftDetector:
     def test_detects_negative_sentiment(self, classifier: HallucinationClassifier) -> None:
         manifest = BrandManifest(
@@ -313,6 +316,7 @@ class TestSentimentDriftDetector:
 # False attribute detector (mocked embeddings)
 # ---------------------------------------------------------------------------
 
+
 class TestFalseAttributeDetector:
     def _make_high_sim_fn(self, sim: float):
         """Returns an embedding_fn where cosine(response, attr) == sim exactly.
@@ -325,10 +329,12 @@ class TestFalseAttributeDetector:
         import numpy as np
 
         def embedding_fn(texts: list[str]) -> list[list[float]]:
-            e1 = np.zeros(8); e1[0] = 1.0
-            e2 = np.zeros(8); e2[1] = 1.0
+            e1 = np.zeros(8)
+            e1[0] = 1.0
+            e2 = np.zeros(8)
+            e2[1] = 1.0
             response_vec = e1
-            attr_vec = sim * e1 + np.sqrt(max(0.0, 1.0 - sim ** 2)) * e2
+            attr_vec = sim * e1 + np.sqrt(max(0.0, 1.0 - sim**2)) * e2
             vecs = [response_vec.tolist()]
             for _ in texts[1:]:
                 vecs.append(attr_vec.tolist())
@@ -336,9 +342,7 @@ class TestFalseAttributeDetector:
 
         return embedding_fn
 
-    def test_critical_similarity_fires_critical(
-        self, classifier: HallucinationClassifier
-    ) -> None:
+    def test_critical_similarity_fires_critical(self, classifier: HallucinationClassifier) -> None:
         manifest = BrandManifest(false_attributes=["founded in 1998"])
         results = classifier.classify(
             "AcmeCorp was founded in 1998.",
@@ -351,9 +355,7 @@ class TestFalseAttributeDetector:
         assert len(fa) >= 1
         assert fa[0].severity == "CRITICAL"
 
-    def test_below_low_threshold_is_ignored(
-        self, classifier: HallucinationClassifier
-    ) -> None:
+    def test_below_low_threshold_is_ignored(self, classifier: HallucinationClassifier) -> None:
         manifest = BrandManifest(false_attributes=["founded in 1998"])
         low_sim_fn = self._make_high_sim_fn(0.5)
         results = classifier.classify(
@@ -378,9 +380,7 @@ class TestFalseAttributeDetector:
         fa = [r for r in results if r.hallucination_type == "false_attribute"]
         assert len(fa) == 0
 
-    def test_embedding_fn_error_is_swallowed(
-        self, classifier: HallucinationClassifier
-    ) -> None:
+    def test_embedding_fn_error_is_swallowed(self, classifier: HallucinationClassifier) -> None:
         manifest = BrandManifest(false_attributes=["founded in 1998"])
 
         def broken_fn(texts):
@@ -401,6 +401,7 @@ class TestFalseAttributeDetector:
 # ---------------------------------------------------------------------------
 # Deduplication
 # ---------------------------------------------------------------------------
+
 
 class TestDeduplication:
     def test_highest_severity_wins_per_slug(self, classifier: HallucinationClassifier) -> None:
@@ -441,10 +442,9 @@ class TestDeduplication:
 # Clean response → no hallucinations
 # ---------------------------------------------------------------------------
 
+
 class TestCleanResponse:
-    def test_no_hallucinations_on_clean_response(
-        self, classifier: HallucinationClassifier
-    ) -> None:
+    def test_no_hallucinations_on_clean_response(self, classifier: HallucinationClassifier) -> None:
         manifest = BrandManifest(
             true_attributes=["cloud-based", "API-first", "SOC 2 Type II"],
             false_attributes=["founded in 1998", "open-source"],
@@ -465,6 +465,7 @@ class TestCleanResponse:
 # ---------------------------------------------------------------------------
 # _extract_snippet helper
 # ---------------------------------------------------------------------------
+
 
 class TestExtractSnippet:
     def test_snippet_contains_keyword(self) -> None:

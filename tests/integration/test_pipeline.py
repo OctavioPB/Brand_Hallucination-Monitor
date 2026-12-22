@@ -10,7 +10,7 @@ Definition of Done from PLAN.md:
 > 100+ test brand mentions flow end-to-end from producer → Kafka → consumer
 > in an integration test.
 """
-import hashlib
+
 import json
 import random
 import string
@@ -121,7 +121,9 @@ class TestEndToEndPipeline:
             redis_client=redis,
         )
         for event in events:
-            dedup.process_message(event, MagicMock(topic=lambda: Topics.BRAND_MENTIONS_RAW, value=lambda: None))
+            dedup.process_message(
+                event, MagicMock(topic=lambda: Topics.BRAND_MENTIONS_RAW, value=lambda: None)
+            )
 
         enriched_count = broker.count(Topics.BRAND_MENTIONS_ENRICHED)
         assert enriched_count == self.N_MENTIONS, (
@@ -138,8 +140,18 @@ class TestEndToEndPipeline:
         router._db_conn = None  # disable DB writes
 
         for event in events:
-            enriched = event.model_copy(update={"brand_id": "uuid-001", "organization_id": "org-001"})
-            router.process_message(enriched, MagicMock(topic=lambda: Topics.BRAND_MENTIONS_ENRICHED, value=lambda: None, offset=lambda: 0, partition=lambda: 0))
+            enriched = event.model_copy(
+                update={"brand_id": "uuid-001", "organization_id": "org-001"}
+            )
+            router.process_message(
+                enriched,
+                MagicMock(
+                    topic=lambda: Topics.BRAND_MENTIONS_ENRICHED,
+                    value=lambda: None,
+                    offset=lambda: 0,
+                    partition=lambda: 0,
+                ),
+            )
 
         pending_count = broker.count(Topics.EMBEDDINGS_PENDING)
         assert pending_count == self.N_MENTIONS, (
@@ -163,7 +175,9 @@ class TestEndToEndPipeline:
         )
 
         for event in duplicate_events:
-            dedup.process_message(event, MagicMock(topic=lambda: Topics.BRAND_MENTIONS_RAW, value=lambda: None))
+            dedup.process_message(
+                event, MagicMock(topic=lambda: Topics.BRAND_MENTIONS_RAW, value=lambda: None)
+            )
 
         enriched_count = broker.count(Topics.BRAND_MENTIONS_ENRICHED)
         assert enriched_count == 25
@@ -187,7 +201,9 @@ class TestEndToEndPipeline:
             redis_client=failing_redis,
         )
         for event in events:
-            dedup.process_message(event, MagicMock(topic=lambda: Topics.BRAND_MENTIONS_RAW, value=lambda: None))
+            dedup.process_message(
+                event, MagicMock(topic=lambda: Topics.BRAND_MENTIONS_RAW, value=lambda: None)
+            )
 
         # Fail-open: all 10 messages forwarded despite Redis failure
         assert broker.count(Topics.BRAND_MENTIONS_ENRICHED) == 10
@@ -203,7 +219,15 @@ class TestEndToEndPipeline:
 
         events = self._build_events(5)
         for event in events:
-            router.process_message(event, MagicMock(topic=lambda: Topics.BRAND_MENTIONS_ENRICHED, value=lambda: None, offset=lambda: 0, partition=lambda: 0))
+            router.process_message(
+                event,
+                MagicMock(
+                    topic=lambda: Topics.BRAND_MENTIONS_ENRICHED,
+                    value=lambda: None,
+                    offset=lambda: 0,
+                    partition=lambda: 0,
+                ),
+            )
 
         assert broker.count(Topics.EMBEDDINGS_PENDING) == 0
         assert router._skipped == 5
@@ -217,7 +241,6 @@ class TestEndToEndPipeline:
 
         # Test the base consumer's _handle_message DLQ path
         from apps.workers.consumers.base import BaseConsumer
-        from apps.workers.kafka.client import ProducerClient
 
         class ThrowingConsumer(BaseConsumer):
             group_id = "test-group"
@@ -229,8 +252,15 @@ class TestEndToEndPipeline:
         thrower = ThrowingConsumer(consumer=MagicMock(), producer_client=broker)
         bad_msg = MagicMock()
         bad_msg.value.return_value = json.dumps(
-            {"brand_name": "X", "raw_text": "text", "source_type": "manual",
-             "content_hash": "abc", "event_id": "e1", "ingested_at": 0, "schema_version": "1.0.0"}
+            {
+                "brand_name": "X",
+                "raw_text": "text",
+                "source_type": "manual",
+                "content_hash": "abc",
+                "event_id": "e1",
+                "ingested_at": 0,
+                "schema_version": "1.0.0",
+            }
         ).encode()
         bad_msg.topic.return_value = Topics.BRAND_MENTIONS_RAW
         bad_msg.error.return_value = None

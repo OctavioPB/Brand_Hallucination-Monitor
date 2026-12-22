@@ -1,4 +1,5 @@
 """Pydantic v2 domain models and SQLAlchemy ORM models."""
+
 from apps.api.models.brand import Brand, BrandCreate, BrandManifest, BrandUpdate
 from apps.api.models.competitor import Competitor, CompetitorCreate
 from apps.api.models.embedding_result import EmbeddingResult, EmbeddingStatus

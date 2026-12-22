@@ -4,7 +4,7 @@ These are the API-layer schemas for the manual injection endpoint.
 They map 1:1 to BrandMentionEvent (Kafka schema) but are kept separate
 to allow independent versioning.
 """
-import uuid
+
 from datetime import datetime
 
 from pydantic import BaseModel, Field

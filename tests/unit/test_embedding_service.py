@@ -1,9 +1,7 @@
 """Unit tests for EmbeddingService — no OpenAI API calls, no live Redis."""
-import json
-from decimal import Decimal
-from unittest.mock import MagicMock, patch
 
-import pytest
+import json
+from unittest.mock import MagicMock, patch
 
 from ml.embeddings.service import EmbeddingService, _sha256
 
@@ -138,6 +136,7 @@ class TestTokenBucket:
         svc, store = _make_service()
         # Set current bucket usage well under limit
         import time
+
         bucket_key = f"tb:openai:embeddings:{int(time.time()) // 60}"
         store[bucket_key] = 100  # far below 1M
 

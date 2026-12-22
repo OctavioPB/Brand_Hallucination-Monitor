@@ -7,11 +7,13 @@ Resolution order:
 Both paths populate OrgContext with organization_id and role.
 Rate limiting (100 req/min per org) is enforced here.
 """
+
 from __future__ import annotations
 
 import hashlib
 import time
 from dataclasses import dataclass
+from datetime import UTC
 from typing import Annotated
 
 import structlog
@@ -85,17 +87,19 @@ async def _auth_via_api_key(raw_key: str, db: AsyncSession) -> OrgContext:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid API key")
 
     if api_key.expires_at is not None:
-        from datetime import datetime, timezone
-        if api_key.expires_at < datetime.now(tz=timezone.utc):
+        from datetime import datetime
+
+        if api_key.expires_at < datetime.now(tz=UTC):
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="API key expired")
 
     # Update last_used_at non-blocking (best-effort)
     try:
-        from datetime import datetime, timezone
+        from datetime import datetime
+
         await db.execute(
             update(ApiKeyORM)
             .where(ApiKeyORM.id == api_key.id)
-            .values(last_used_at=datetime.now(tz=timezone.utc))
+            .values(last_used_at=datetime.now(tz=UTC))
         )
         await db.flush()
     except Exception:
@@ -134,6 +138,7 @@ async def _check_rate_limit(request: Request, org_ctx: OrgContext) -> None:
     """
     try:
         import redis.asyncio as aioredis
+
         from apps.api.config import get_settings
 
         settings = get_settings()

@@ -1,4 +1,5 @@
 """ORM models for Sprint 10: onboarding state, NPS responses, feature flags, organizations."""
+
 from __future__ import annotations
 
 import uuid
@@ -21,9 +22,13 @@ class OrganizationORM(Base):
     name: Mapped[str] = mapped_column(String(256), nullable=False)
     slug: Mapped[str] = mapped_column(String(128), nullable=False, unique=True, index=True)
     email: Mapped[str] = mapped_column(String(256), nullable=False, unique=True, index=True)
-    plan: Mapped[str] = mapped_column(String(32), nullable=False, server_default="trial")  # trial|beta|pro
+    plan: Mapped[str] = mapped_column(
+        String(32), nullable=False, server_default="trial"
+    )  # trial|beta|pro
     is_demo: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
-    onboarding_completed: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
+    onboarding_completed: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default="false"
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -36,12 +41,18 @@ class OnboardingStateORM(Base):
     __tablename__ = "onboarding_states"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    organization_id: Mapped[str] = mapped_column(String(128), nullable=False, unique=True, index=True)
+    organization_id: Mapped[str] = mapped_column(
+        String(128), nullable=False, unique=True, index=True
+    )
     # step: account_created | brand_created | scan_triggered | tour_completed
-    current_step: Mapped[str] = mapped_column(String(64), nullable=False, server_default="account_created")
+    current_step: Mapped[str] = mapped_column(
+        String(64), nullable=False, server_default="account_created"
+    )
     brand_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     first_scan_job_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
-    tour_completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    tour_completed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(

@@ -7,6 +7,7 @@ processes the event asynchronously.
 Kafka I/O runs in a thread pool executor to avoid blocking FastAPI's event loop.
 The ProducerClient is reused across requests via a module-level singleton.
 """
+
 import asyncio
 from functools import lru_cache
 

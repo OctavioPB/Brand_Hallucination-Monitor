@@ -1,10 +1,13 @@
 """Feature flag service — Redis-cached, DB-backed homegrown flag system."""
+
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
-import structlog
 from typing import Any
+
+import structlog
 
 logger = structlog.get_logger(__name__)
 
@@ -42,6 +45,7 @@ class FeatureFlagClient:
             return self._redis
         try:
             import redis as redis_lib
+
             self._redis = redis_lib.from_url(self._redis_url, decode_responses=True)
             return self._redis
         except Exception:
@@ -86,14 +90,12 @@ class FeatureFlagClient:
         r = self._get_redis()
         if r is None:
             return
-        try:
+        with contextlib.suppress(Exception):
             r.setex(
                 self._cache_key(flag_key, org_id),
                 _CACHE_TTL_SECONDS,
                 json.dumps({"enabled": enabled}),
             )
-        except Exception:
-            pass
 
     def invalidate(self, flag_key: str, org_id: str | None = None) -> None:
         """Bust cache for a flag (all orgs if org_id is None — uses SCAN, not KEYS)."""

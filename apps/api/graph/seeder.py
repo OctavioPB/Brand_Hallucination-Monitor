@@ -2,8 +2,7 @@
 
 Called from scripts/seed_neo4j.py; also usable as a library by tests.
 """
-import logging
-import os
+
 from pathlib import Path
 
 import structlog

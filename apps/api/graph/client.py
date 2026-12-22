@@ -6,8 +6,9 @@ Design:
 - Never use string interpolation in Cypher — always $param syntax.
 - get_neo4j_client() FastAPI dependency returns a singleton per process.
 """
-import logging
+
 from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 import structlog
@@ -52,6 +53,7 @@ class Neo4jClient:
 
         Retries on transient failures per neo4j driver defaults.
         """
+
         def _tx(tx: Any) -> list[dict[str, Any]]:
             result = tx.run(query, **params)
             return [dict(record) for record in result]
@@ -69,6 +71,7 @@ class Neo4jClient:
         Returns:
             Number of rows passed (not guaranteed to equal nodes created due to MERGE).
         """
+
         def _tx(tx: Any) -> None:
             tx.run(query, rows=rows)
 
@@ -80,8 +83,7 @@ class Neo4jClient:
         """Apply a .cypher file (semicolon-separated statements). Returns statement count."""
         import re
 
-        with open(path, encoding="utf-8") as f:
-            content = f.read()
+        content = Path(path).read_text(encoding="utf-8")
 
         # Strip single-line comments before splitting
         content = re.sub(r"//[^\n]*", "", content)
@@ -119,6 +121,7 @@ class Neo4jClient:
 # ---------------------------------------------------------------------------
 # FastAPI dependency
 # ---------------------------------------------------------------------------
+
 
 @lru_cache(maxsize=1)
 def _build_client(uri: str, user: str, password: str) -> Neo4jClient:

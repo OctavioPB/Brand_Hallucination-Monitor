@@ -1,4 +1,5 @@
 """Request ID middleware — injects a trace ID into every request context."""
+
 import uuid
 
 import structlog

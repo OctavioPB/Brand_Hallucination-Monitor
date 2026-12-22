@@ -1,4 +1,5 @@
 """BrandProber: failures, budget and verification of each answer."""
+
 from __future__ import annotations
 
 from decimal import Decimal
@@ -50,9 +51,9 @@ def test_one_failure_does_not_stop_the_scan() -> None:
 def test_budget_is_checked_before_each_batch() -> None:
     client = _client()
     checks = iter([True, False])
-    batches = list(BrandProber(client).run(
-        plan_tasks(PROMPTS, ["m"], samples=5), lambda: next(checks)
-    ))
+    batches = list(
+        BrandProber(client).run(plan_tasks(PROMPTS, ["m"], samples=5), lambda: next(checks))
+    )
     assert len(batches) == 1
     assert client.complete.call_count == len(batches[0])
 

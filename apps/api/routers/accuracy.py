@@ -1,4 +1,5 @@
 """Answer accuracy: metrics, claims, human review, questions, corrections, source checks."""
+
 from __future__ import annotations
 
 import hashlib
@@ -7,6 +8,12 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 
 import structlog
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi.concurrency import run_in_threadpool
+from pydantic import BaseModel
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from apps.api.auth.context import OrgContextDep
 from apps.api.config import get_settings
 from apps.api.database import get_db
@@ -28,15 +35,10 @@ from apps.api.models.brand import BrandManifest
 from apps.api.models.probe_result import ProbeResultORM
 from apps.api.routers.brands import _get_brand_or_404
 from apps.api.services import accuracy
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
-from fastapi.concurrency import run_in_threadpool
 from ml.hallucination.claims import ERROR_VERDICTS, Verification, verify_answer
 from ml.llm.client import LLMClient
 from ml.safety.fetcher import FetchError, Page, fetch_page
 from ml.safety.scanner import SafetyFinding, extract_text, scan_page
-from pydantic import BaseModel
-from sqlalchemy import func, select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = structlog.get_logger(__name__)
 
@@ -106,12 +108,14 @@ async def get_accuracy(
         mine = [a for a in brand_answers if (a.model, a.mode) == (model, mode)]
         rate = accuracy.error_rate(mine)
         assert rate is not None  # `mine` is never empty here
-        models.append({
-            "model": model,
-            "mode": mode,
-            "error_rate": rate.to_dict(),
-            "claims": accuracy.claim_accuracy(mine, await _label_counts(db, brand_id, model)),
-        })
+        models.append(
+            {
+                "model": model,
+                "mode": mode,
+                "error_rate": rate.to_dict(),
+                "claims": accuracy.claim_accuracy(mine, await _label_counts(db, brand_id, model)),
+            }
+        )
     return {
         "days": days,
         "answers": len(brand_answers),

@@ -4,6 +4,7 @@ GET /api/v1/costs/summary   — today's spend vs. daily budget cap
 GET /api/v1/costs/breakdown — per-day / per-brand / per-job-type (last 30 days)
 GET /api/v1/costs/infra     — per-DAG-run Airflow cost records
 """
+
 from __future__ import annotations
 
 from typing import Annotated
@@ -29,6 +30,7 @@ DbDep = Annotated[AsyncSession, Depends(get_db)]
 # ---------------------------------------------------------------------------
 # Response schemas
 # ---------------------------------------------------------------------------
+
 
 class CostSummary(BaseModel):
     date: str
@@ -63,14 +65,16 @@ class InfraCostRow(BaseModel):
 # GET /api/v1/costs/summary
 # ---------------------------------------------------------------------------
 
+
 @router.get("/summary", response_model=CostSummary)
 async def get_cost_summary(
     org_ctx: OrgContextDep,
     db: DbDep,
 ) -> CostSummary:
     """Today's embedding spend vs. the configured daily budget cap."""
+    from datetime import date
+
     from apps.api.config import get_settings
-    from datetime import date, datetime, timezone
 
     settings = get_settings()
     today = date.today()
@@ -105,6 +109,7 @@ async def get_cost_summary(
 # ---------------------------------------------------------------------------
 # GET /api/v1/costs/breakdown
 # ---------------------------------------------------------------------------
+
 
 @router.get("/breakdown", response_model=list[CostBreakdownRow])
 async def get_cost_breakdown(
@@ -146,6 +151,7 @@ async def get_cost_breakdown(
 # ---------------------------------------------------------------------------
 # GET /api/v1/costs/infra
 # ---------------------------------------------------------------------------
+
 
 @router.get("/infra", response_model=list[InfraCostRow])
 async def get_infra_costs(

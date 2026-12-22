@@ -9,18 +9,17 @@ Each consumer:
 All consumers are synchronous (run in Celery worker threads, not the async
 FastAPI event loop).
 """
+
 from __future__ import annotations
 
 import abc
 import json
-from typing import Any
 
 import structlog
 from confluent_kafka import Consumer, Message
 
 from apps.workers.kafka.client import ProducerClient, build_consumer, send_to_dlq
 from apps.workers.kafka.schemas import BrandMentionEvent
-from apps.workers.kafka.topics import Topics
 
 logger = structlog.get_logger(__name__)
 
@@ -60,6 +59,7 @@ class BaseConsumer(abc.ABC):
         log = logger.bind(consumer=self.__class__.__name__, group=self.group_id)
         count = 0
         import time
+
         deadline = time.monotonic() + timeout_s
 
         try:

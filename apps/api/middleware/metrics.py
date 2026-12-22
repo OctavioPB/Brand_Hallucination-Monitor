@@ -11,8 +11,10 @@ Exposes:
 
 Endpoint: GET /metrics  (added by instrumentator.expose())
 """
+
 from __future__ import annotations
 
+import contextlib
 import logging
 from typing import TYPE_CHECKING
 
@@ -62,7 +64,8 @@ except ImportError:
 # Instrumentation setup — call once in lifespan
 # ---------------------------------------------------------------------------
 
-def setup_metrics(app: "FastAPI") -> None:
+
+def setup_metrics(app: FastAPI) -> None:
     """Attach prometheus-fastapi-instrumentator and expose /metrics endpoint."""
     if not _METRICS_AVAILABLE:
         logger.warning("Prometheus metrics skipped — prometheus_client not installed")
@@ -89,34 +92,29 @@ def setup_metrics(app: "FastAPI") -> None:
 # Helper functions — called by services to record business events
 # ---------------------------------------------------------------------------
 
+
 def record_embedding_cost(org_id: str, job_type: str, cost_usd: float) -> None:
     """Increment the embedding cost counter. Call after a successful API batch."""
     if not _METRICS_AVAILABLE:
         return
-    try:
+    with contextlib.suppress(Exception):
         embedding_cost_counter.labels(org_id=org_id, job_type=job_type).inc(cost_usd)
-    except Exception:
-        pass
 
 
 def set_daily_spend(org_id: str, total_usd: float) -> None:
     """Update the daily spend gauge. Called by the CostGuard or a background task."""
     if not _METRICS_AVAILABLE:
         return
-    try:
+    with contextlib.suppress(Exception):
         daily_spend_gauge.labels(org_id=org_id).set(total_usd)
-    except Exception:
-        pass
 
 
 def set_kafka_lag(consumer_group: str, topic: str, lag: int) -> None:
     """Update Kafka consumer lag gauge. Called by monitoring task / consumer."""
     if not _METRICS_AVAILABLE:
         return
-    try:
+    with contextlib.suppress(Exception):
         kafka_lag_gauge.labels(consumer_group=consumer_group, topic=topic).set(lag)
-    except Exception:
-        pass
 
 
 def set_circuit_breaker_state(name: str, state: str) -> None:
@@ -124,7 +122,5 @@ def set_circuit_breaker_state(name: str, state: str) -> None:
     if not _METRICS_AVAILABLE:
         return
     _STATE_MAP = {"CLOSED": 0, "HALF_OPEN": 1, "OPEN": 2}
-    try:
+    with contextlib.suppress(Exception):
         circuit_breaker_gauge.labels(name=name).set(_STATE_MAP.get(state, 0))
-    except Exception:
-        pass

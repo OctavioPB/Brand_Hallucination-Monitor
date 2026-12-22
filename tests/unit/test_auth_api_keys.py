@@ -1,8 +1,8 @@
 """Unit tests for API key generation, hashing, and require_role guard."""
+
 from __future__ import annotations
 
 import hashlib
-import uuid
 
 import pytest
 
@@ -44,6 +44,7 @@ class TestGenerateApiKey:
 class TestRequireRole:
     def test_require_role_returns_depends(self) -> None:
         from fastapi import params
+
         from apps.api.auth.api_keys import require_role
 
         dep = require_role("admin")
@@ -52,6 +53,7 @@ class TestRequireRole:
     def test_require_role_allows_matching_role(self) -> None:
         """The inner _check function should NOT raise when role matches."""
         import asyncio
+
         from apps.api.auth.api_keys import require_role
         from apps.api.auth.context import OrgContext
 
@@ -69,7 +71,9 @@ class TestRequireRole:
 
     def test_require_role_rejects_wrong_role(self) -> None:
         import asyncio
+
         from fastapi import HTTPException
+
         from apps.api.auth.api_keys import require_role
         from apps.api.auth.context import OrgContext
 

@@ -3,10 +3,10 @@
 Protected by ADMIN_SECRET header (set via ADMIN_SECRET env var).
 Not part of the per-org API key auth flow.
 """
+
 from __future__ import annotations
 
 import os
-import uuid
 from datetime import datetime, timedelta
 from typing import Annotated
 
@@ -34,6 +34,7 @@ _ADMIN_SECRET = os.getenv("ADMIN_SECRET", "change-me-admin-secret")
 # Auth guard
 # ---------------------------------------------------------------------------
 
+
 async def require_admin_secret(x_admin_secret: Annotated[str, Header()] = "") -> None:
     if x_admin_secret != _ADMIN_SECRET:
         raise HTTPException(
@@ -48,6 +49,7 @@ AdminDep = Depends(require_admin_secret)
 # ---------------------------------------------------------------------------
 # Pydantic response schemas
 # ---------------------------------------------------------------------------
+
 
 class OrgRow(BaseModel):
     org_id: str
@@ -98,6 +100,7 @@ class AdminStatsResponse(BaseModel):
 # GET /api/v1/admin/orgs
 # ---------------------------------------------------------------------------
 
+
 @router.get("/orgs", response_model=list[OrgRow], dependencies=[AdminDep])
 async def list_orgs(
     db: DbDep,
@@ -106,7 +109,12 @@ async def list_orgs(
     demo: bool | None = None,
 ) -> list[OrgRow]:
     """List all organizations with spend and activity summary."""
-    q = select(OrganizationORM).order_by(OrganizationORM.created_at.desc()).offset(skip).limit(limit)
+    q = (
+        select(OrganizationORM)
+        .order_by(OrganizationORM.created_at.desc())
+        .offset(skip)
+        .limit(limit)
+    )
     if demo is not None:
         q = q.where(OrganizationORM.is_demo == demo)
 
@@ -122,10 +130,11 @@ async def list_orgs(
 
         # Scan job count (via brand join is expensive — use subquery approach)
         from apps.api.models.brand import BrandORM
+
         brand_ids_result = await db.execute(
             select(BrandORM.id).where(BrandORM.organization_id == org_id)
         )
-        brand_ids = [r for r in brand_ids_result.scalars().all()]
+        brand_ids = list(brand_ids_result.scalars().all())
         brand_count = len(brand_ids)
 
         scan_count = 0
@@ -135,24 +144,27 @@ async def list_orgs(
             )
             scan_count = int(scan_result.scalar() or 0)
 
-        rows.append(OrgRow(
-            org_id=org_id,
-            name=org.name,
-            email=org.email,
-            plan=org.plan,
-            is_demo=org.is_demo,
-            onboarding_completed=org.onboarding_completed,
-            created_at=org.created_at,
-            total_spend_usd=total_spend,
-            brand_count=brand_count,
-            scan_job_count=scan_count,
-        ))
+        rows.append(
+            OrgRow(
+                org_id=org_id,
+                name=org.name,
+                email=org.email,
+                plan=org.plan,
+                is_demo=org.is_demo,
+                onboarding_completed=org.onboarding_completed,
+                created_at=org.created_at,
+                total_spend_usd=total_spend,
+                brand_count=brand_count,
+                scan_job_count=scan_count,
+            )
+        )
     return rows
 
 
 # ---------------------------------------------------------------------------
 # GET /api/v1/admin/scan-jobs
 # ---------------------------------------------------------------------------
+
 
 @router.get("/scan-jobs", response_model=list[ScanJobRow], dependencies=[AdminDep])
 async def list_all_scan_jobs(
@@ -193,6 +205,7 @@ async def list_all_scan_jobs(
 # GET /api/v1/admin/costs
 # ---------------------------------------------------------------------------
 
+
 @router.get("/costs", response_model=list[CostPerOrgRow], dependencies=[AdminDep])
 async def cost_per_org(db: DbDep, days: int = 30) -> list[CostPerOrgRow]:
     """Aggregated embedding spend per dag_run_id for the last N days.
@@ -227,6 +240,7 @@ async def cost_per_org(db: DbDep, days: int = 30) -> list[CostPerOrgRow]:
 # GET /api/v1/admin/nps
 # ---------------------------------------------------------------------------
 
+
 @router.get("/nps", response_model=list[NpsRow], dependencies=[AdminDep])
 async def list_nps_responses(db: DbDep, limit: int = 500) -> list[NpsRow]:
     result = await db.execute(
@@ -248,6 +262,7 @@ async def list_nps_responses(db: DbDep, limit: int = 500) -> list[NpsRow]:
 # GET /api/v1/admin/stats
 # ---------------------------------------------------------------------------
 
+
 @router.get("/stats", response_model=AdminStatsResponse, dependencies=[AdminDep])
 async def admin_stats(db: DbDep) -> AdminStatsResponse:
     total_orgs_result = await db.execute(
@@ -257,16 +272,16 @@ async def admin_stats(db: DbDep) -> AdminStatsResponse:
 
     seven_days_ago = datetime.utcnow() - timedelta(days=7)
     active_result = await db.execute(
-        select(func.count()).select_from(OrganizationORM).where(
+        select(func.count())
+        .select_from(OrganizationORM)
+        .where(
             OrganizationORM.created_at >= seven_days_ago,
             OrganizationORM.is_demo == False,  # noqa: E712
         )
     )
     active_orgs_7d = int(active_result.scalar() or 0)
 
-    avg_nps_result = await db.execute(
-        select(func.avg(NpsResponseORM.score))
-    )
+    avg_nps_result = await db.execute(select(func.avg(NpsResponseORM.score)))
     avg_nps_raw = avg_nps_result.scalar()
     avg_nps = float(avg_nps_raw) if avg_nps_raw is not None else None
 
@@ -282,6 +297,7 @@ async def admin_stats(db: DbDep) -> AdminStatsResponse:
 # POST /api/v1/admin/db/clear — wipe all application data
 # ---------------------------------------------------------------------------
 
+
 @router.post("/db/clear", dependencies=[AdminDep])
 async def clear_database(db: DbDep) -> dict[str, str]:
     """Delete all application data from every table (preserves schema).
@@ -289,6 +305,7 @@ async def clear_database(db: DbDep) -> dict[str, str]:
     Deletion order respects FK dependencies: leaf tables first.
     """
     from sqlalchemy import delete
+
     from apps.api.models.accuracy import (
         ClaimFindingORM,
         CorrectionORM,
@@ -299,14 +316,18 @@ async def clear_database(db: DbDep) -> dict[str, str]:
     )
     from apps.api.models.api_key import ApiKeyORM
     from apps.api.models.brand import BrandORM
-    from apps.api.models.db import AlertORM, AlertNotificationORM, AlertRuleORM
+    from apps.api.models.db import AlertNotificationORM, AlertORM, AlertRuleORM
     from apps.api.models.onboarding import FeatureFlagORM
     from apps.api.models.probe_result import ProbeResultORM
     from apps.api.models.sps_score import SPSScoreORM
     from apps.api.models.webhook import WebhookEndpointORM
 
     for table in (
-        IncidentEventORM, IncidentORM, ClaimFindingORM, CorrectionORM, CustomPromptORM,
+        IncidentEventORM,
+        IncidentORM,
+        ClaimFindingORM,
+        CorrectionORM,
+        CustomPromptORM,
         SourceCheckORM,
     ):
         await db.execute(delete(table))
@@ -334,9 +355,11 @@ async def clear_database(db: DbDep) -> dict[str, str]:
 # POST /api/v1/admin/db/seed — (re)seed AcmeCorp demo data
 # ---------------------------------------------------------------------------
 
+
 @router.post("/db/seed", dependencies=[AdminDep])
 async def seed_demo(db: DbDep) -> dict[str, str]:
     """Force-reseed AcmeCorp demo data (wipes existing demo org first)."""
     from apps.api.routers.onboarding import seed_demo_data
+
     result = await seed_demo_data(db=db, force=True)
     return result

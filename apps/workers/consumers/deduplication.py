@@ -12,6 +12,7 @@ Why Redis SETEX over a Bloom filter:
   At ~80 bytes/key → ~1.7 GB Redis memory. Acceptable for this scale.
 - If memory becomes a constraint, swap to RedisBloom at Sprint 9.
 """
+
 from __future__ import annotations
 
 import structlog
@@ -38,7 +39,9 @@ class DeduplicationConsumer(BaseConsumer):
 
     def __init__(self, redis_client: Redis | None = None, **kwargs: object) -> None:  # type: ignore[override]
         super().__init__(**kwargs)  # type: ignore[arg-type]
-        self._redis: Redis = redis_client or Redis.from_url(settings.redis_url, decode_responses=True)
+        self._redis: Redis = redis_client or Redis.from_url(
+            settings.redis_url, decode_responses=True
+        )
 
     def process_message(self, event: BrandMentionEvent, raw_msg: Message) -> None:
         redis_key = f"{_REDIS_KEY_PREFIX}{event.content_hash}"

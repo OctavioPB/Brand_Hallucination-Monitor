@@ -1,13 +1,13 @@
 """Unit tests for graph/queries.py — mock Neo4j driver, verify query contracts."""
-from datetime import datetime, timezone
-from unittest.mock import MagicMock, patch
+
+from unittest.mock import MagicMock
 
 import pytest
+from pydantic import ValidationError
 
 from apps.api.graph.queries import (
     AssociationWrite,
     ClusterRanking,
-    CompetitorConceptScore,
     CompetitorProximity,
     ConceptAssociation,
     HallucinationRecord,
@@ -80,6 +80,7 @@ class TestGetBrandConceptAssociations:
     def test_no_string_interpolation_in_query(self) -> None:
         """The query string must NOT contain f-string or .format() patterns."""
         from apps.api.graph.queries import _BRAND_CONCEPT_ASSOCIATIONS
+
         assert "$brand_id" in _BRAND_CONCEPT_ASSOCIATIONS
         assert "$limit" in _BRAND_CONCEPT_ASSOCIATIONS
         # No sign of string interpolation
@@ -173,6 +174,7 @@ class TestGetHallucinationHistory:
 
     def test_no_cypher_injection_in_query(self) -> None:
         from apps.api.graph.queries import _HALLUCINATION_HISTORY
+
         assert "$brand_id" in _HALLUCINATION_HISTORY
         assert "$model_name" in _HALLUCINATION_HISTORY
 
@@ -180,10 +182,18 @@ class TestGetHallucinationHistory:
 class TestGetIntentClusterRanking:
     def test_returns_cluster_rankings(self) -> None:
         rows = [
-            {"cluster_slug": "reliability", "cluster_name": "Reliability & Trust",
-             "avg_score": 0.87, "concept_count": 4},
-            {"cluster_slug": "innovation", "cluster_name": "Innovation & Technology",
-             "avg_score": 0.72, "concept_count": 3},
+            {
+                "cluster_slug": "reliability",
+                "cluster_name": "Reliability & Trust",
+                "avg_score": 0.87,
+                "concept_count": 4,
+            },
+            {
+                "cluster_slug": "innovation",
+                "cluster_name": "Innovation & Technology",
+                "avg_score": 0.72,
+                "concept_count": 3,
+            },
         ]
         client = _make_client(rows)
         result = get_intent_cluster_ranking(client, "brand-001")
@@ -247,7 +257,7 @@ class TestWriteAssociationsBatch:
 
     def test_association_write_score_validation(self) -> None:
         """Score must be in [0, 1]."""
-        with pytest.raises(Exception):
+        with pytest.raises(ValidationError):
             AssociationWrite(
                 brand_id="b",
                 brand_name="B",
@@ -263,6 +273,7 @@ class TestWriteAssociationsBatch:
     def test_write_query_uses_parameterized_merge(self) -> None:
         """Verify the UNWIND write query uses $rows not string formatting."""
         from apps.api.graph.queries import _WRITE_ASSOCIATIONS_BATCH
+
         assert "UNWIND $rows AS row" in _WRITE_ASSOCIATIONS_BATCH
         assert "MERGE (b:Brand {brand_id: row.brand_id})" in _WRITE_ASSOCIATIONS_BATCH
         # Must not contain Python string interpolation markers

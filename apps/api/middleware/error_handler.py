@@ -4,6 +4,7 @@ Registered via app.add_exception_handler in main.py.
 All unhandled exceptions produce this shape, so API consumers never see
 raw FastAPI/Pydantic error payloads.
 """
+
 from __future__ import annotations
 
 from typing import Any
@@ -33,12 +34,9 @@ async def http_exception_handler(request: Request, exc: HTTPException) -> Respon
     )
 
 
-async def validation_exception_handler(
-    request: Request, exc: RequestValidationError
-) -> Response:
+async def validation_exception_handler(request: Request, exc: RequestValidationError) -> Response:
     details = [
-        {"loc": list(err["loc"]), "msg": err["msg"], "type": err["type"]}
-        for err in exc.errors()
+        {"loc": list(err["loc"]), "msg": err["msg"], "type": err["type"]} for err in exc.errors()
     ]
     return JSONResponse(
         status_code=422,

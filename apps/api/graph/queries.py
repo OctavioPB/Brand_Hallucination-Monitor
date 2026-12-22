@@ -3,18 +3,17 @@
 All queries use parameterized $param syntax — never string interpolation.
 Return types are Pydantic models for API serialization safety.
 """
-import uuid
+
 from datetime import datetime
-from typing import Any
 
 from pydantic import BaseModel, Field
 
 from apps.api.graph.client import Neo4jClient
 
-
 # ---------------------------------------------------------------------------
 # Return models
 # ---------------------------------------------------------------------------
+
 
 class ConceptAssociation(BaseModel):
     concept_slug: str
@@ -57,8 +56,10 @@ class ClusterRanking(BaseModel):
 # Write models
 # ---------------------------------------------------------------------------
 
+
 class AssociationWrite(BaseModel):
     """Payload for writing a brand → concept association edge."""
+
     brand_id: str
     brand_name: str
     brand_slug: str

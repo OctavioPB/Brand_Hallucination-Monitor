@@ -7,6 +7,7 @@ Sprint 9 additions:
 Revision ID: 008
 Revises: 007
 """
+
 from __future__ import annotations
 
 import sqlalchemy as sa
@@ -42,17 +43,26 @@ def upgrade() -> None:
     # 2. infra_costs: per-DAG-run aggregated cost record (all task types)
     op.create_table(
         "infra_costs",
-        sa.Column("id", sa.UUID(as_uuid=True), primary_key=True, server_default=sa.text("gen_random_uuid()")),
+        sa.Column(
+            "id",
+            sa.UUID(as_uuid=True),
+            primary_key=True,
+            server_default=sa.text("gen_random_uuid()"),
+        ),
         sa.Column("organization_id", sa.String(255), nullable=False),
         sa.Column("dag_run_id", sa.String(255), nullable=False),
         sa.Column("dag_id", sa.String(255), nullable=False),
         sa.Column("task_id", sa.String(255), nullable=False),
-        sa.Column("cost_component", sa.String(64), nullable=False),  # embedding | llm_probe | storage
+        sa.Column(
+            "cost_component", sa.String(64), nullable=False
+        ),  # embedding | llm_probe | storage
         sa.Column("model", sa.String(128), nullable=True),
-        sa.Column("units", sa.String(32), nullable=True),          # tokens | requests | gb-hours
+        sa.Column("units", sa.String(32), nullable=True),  # tokens | requests | gb-hours
         sa.Column("quantity", sa.Numeric(20, 6), nullable=False, server_default="0"),
         sa.Column("cost_usd", sa.Numeric(12, 6), nullable=False, server_default="0"),
-        sa.Column("recorded_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column(
+            "recorded_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+        ),
     )
     op.create_index("ix_infra_costs_org_dag", "infra_costs", ["organization_id", "dag_run_id"])
     op.create_index("ix_infra_costs_recorded_at", "infra_costs", ["recorded_at"])

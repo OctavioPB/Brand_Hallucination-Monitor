@@ -1,5 +1,8 @@
 """Security headers middleware for FastAPI — HSTS, CORP, COOP."""
+
 from __future__ import annotations
+
+import contextlib
 
 from fastapi import Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -31,9 +34,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
             )
 
         # Remove server identity header (FastAPI adds it by default)
-        try:
+        with contextlib.suppress(KeyError):
             del response.headers["server"]
-        except KeyError:
-            pass
 
         return response

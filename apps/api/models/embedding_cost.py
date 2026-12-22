@@ -1,4 +1,5 @@
 """EmbeddingCost ORM and Pydantic model — tracks OpenAI API spend per job."""
+
 import uuid
 from datetime import datetime
 from decimal import Decimal
@@ -18,7 +19,9 @@ class EmbeddingCostORM(Base):
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     dag_run_id: Mapped[str] = mapped_column(String(256), nullable=False, index=True)
     model: Mapped[str] = mapped_column(String(64), nullable=False, default="text-embedding-3-small")
-    job_type: Mapped[str] = mapped_column(String(64), nullable=False)  # brand_mention|competitor|intent_cluster
+    job_type: Mapped[str] = mapped_column(
+        String(64), nullable=False
+    )  # brand_mention|competitor|intent_cluster
     tokens_input: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     n_vectors: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     n_cached: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

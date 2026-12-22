@@ -1,9 +1,10 @@
 """FastAPI application entrypoint."""
+
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 import structlog
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -17,8 +18,8 @@ from apps.api.middleware.error_handler import (
 )
 from apps.api.middleware.metrics import setup_metrics
 from apps.api.middleware.request_id import RequestIDMiddleware
-from apps.api.models.db import Base
 from apps.api.middleware.security_headers import SecurityHeadersMiddleware
+from apps.api.models.db import Base
 from apps.api.routers import (
     accuracy,
     admin,
@@ -56,6 +57,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     # Sentry (Sprint 9) — init before first request
     if settings.sentry_dsn:
         import sentry_sdk
+
         sentry_sdk.init(
             dsn=settings.sentry_dsn,
             traces_sample_rate=settings.sentry_traces_sample_rate,

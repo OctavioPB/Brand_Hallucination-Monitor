@@ -7,11 +7,12 @@ Configured per brand via RssProducerConfig.feed_urls. Runs on a schedule
 Rate limiting: feedparser respects ETag/Last-Modified headers. We store
 the last ETags in Redis to avoid re-fetching unchanged feeds.
 """
+
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 
 import feedparser
@@ -80,7 +81,7 @@ class RssProducer(BaseProducer):
                         published_at = parsedate_to_datetime(raw_date)
                     else:
                         # struct_time from feedparser
-                        published_at = datetime(*raw_date[:6], tzinfo=timezone.utc)
+                        published_at = datetime(*raw_date[:6], tzinfo=UTC)
                     break
                 except Exception:
                     continue

@@ -1,4 +1,5 @@
 """Convenience re-exports of all ORM models for Alembic autogenerate."""
+
 import uuid
 from datetime import datetime
 
@@ -21,9 +22,14 @@ from apps.api.models.brand import BrandORM
 from apps.api.models.competitor import CompetitorORM
 from apps.api.models.embedding_cost import EmbeddingCostORM
 from apps.api.models.embedding_result import EmbeddingResultORM
-from apps.api.models.probe_result import ProbeResultORM
 from apps.api.models.infra_cost import InfraCostORM
-from apps.api.models.onboarding import FeatureFlagORM, NpsResponseORM, OnboardingStateORM, OrganizationORM
+from apps.api.models.onboarding import (
+    FeatureFlagORM,
+    NpsResponseORM,
+    OnboardingStateORM,
+    OrganizationORM,
+)
+from apps.api.models.probe_result import ProbeResultORM
 from apps.api.models.report import AlertNotificationORM, AlertRuleORM, ReportORM
 from apps.api.models.scan_job import ScanJobORM
 from apps.api.models.sps_score import SPSScoreORM

@@ -8,8 +8,9 @@ the hourly Airflow DAG batch path (high throughput).
 Both paths write to the same Qdrant collections and sps_scores table;
 the EmbeddingService Redis cache ensures no duplicate OpenAI API calls.
 """
-import logging
+
 import os
+from datetime import UTC
 
 import structlog
 
@@ -95,7 +96,7 @@ def generate_embedding(
             )
             return {"status": "error", "brand_id": brand_id, "hash": source_hash}
 
-        from datetime import datetime, timezone
+        from datetime import datetime
 
         point = {
             "content_hash": source_hash,
@@ -104,7 +105,7 @@ def generate_embedding(
             "organization_id": organization_id,
             "source_type": source_type,
             "brand_name": brand_name,
-            "created_at": datetime.now(timezone.utc).isoformat(),
+            "created_at": datetime.now(UTC).isoformat(),
         }
         qdrant.upsert_brand_vectors([point])
 
@@ -119,7 +120,7 @@ def generate_embedding(
 
     except Exception as exc:
         logger.exception("Embedding task failed", brand_id=brand_id, hash=source_hash)
-        raise self.retry(exc=exc)
+        raise self.retry(exc=exc) from exc
 
 
 @celery_app.task(
@@ -138,7 +139,7 @@ def score_brand_sps(self, brand_id: str, dag_run_id: str = "celery") -> dict:
     try:
         _, qdrant = _get_services()
 
-        from qdrant_client.http.models import Filter, FieldCondition, MatchValue
+        from qdrant_client.http.models import FieldCondition, Filter, MatchValue
 
         results = qdrant._client.scroll(
             collection_name="brand_embeddings",
@@ -195,4 +196,4 @@ def score_brand_sps(self, brand_id: str, dag_run_id: str = "celery") -> dict:
 
     except Exception as exc:
         logger.exception("score_brand_sps failed", brand_id=brand_id)
-        raise self.retry(exc=exc)
+        raise self.retry(exc=exc) from exc

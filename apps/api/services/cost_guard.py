@@ -12,10 +12,11 @@ Design decisions:
 - Fail-open: if the DB is unavailable the guard lets the call through rather than
   blocking all embeddings — the budget protection is best-effort, not hard-stop.
 """
+
 from __future__ import annotations
 
 import logging
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 from ml.db import libpq_dsn
@@ -31,8 +32,7 @@ class BudgetExceededError(Exception):
         self.spent = spent
         self.cap = cap
         super().__init__(
-            f"Daily budget exceeded for org {org_id}: "
-            f"${spent:.4f} spent of ${cap:.2f} cap"
+            f"Daily budget exceeded for org {org_id}: ${spent:.4f} spent of ${cap:.2f} cap"
         )
 
 
@@ -70,11 +70,10 @@ class CostGuard:
 
             conn = psycopg2.connect(libpq_dsn(self._db_url))
             today = date.today().isoformat()
-            with conn:
-                with conn.cursor() as cur:
-                    if org_id:
-                        cur.execute(
-                            """
+            with conn, conn.cursor() as cur:
+                if org_id:
+                    cur.execute(
+                        """
                             SELECT
                                 COALESCE(SUM(cost_usd)::numeric, 0) AS total,
                                 COUNT(*) AS calls,
@@ -84,11 +83,11 @@ class CostGuard:
                             WHERE DATE(logged_at) = %s
                               AND org_id = %s
                             """,
-                            (today, org_id),
-                        )
-                    else:
-                        cur.execute(
-                            """
+                        (today, org_id),
+                    )
+                else:
+                    cur.execute(
+                        """
                             SELECT
                                 COALESCE(SUM(cost_usd)::numeric, 0) AS total,
                                 COUNT(*) AS calls,
@@ -97,9 +96,9 @@ class CostGuard:
                             FROM embedding_costs
                             WHERE DATE(logged_at) = %s
                             """,
-                            (today,),
-                        )
-                    row = cur.fetchone()
+                        (today,),
+                    )
+                row = cur.fetchone()
             conn.close()
             total, calls, tokens, cached = row or (0, 0, 0, 0)
             return {
@@ -107,13 +106,13 @@ class CostGuard:
                 "total_cost_usd": float(total),
                 "budget_cap_usd": float(self._cap),
                 "budget_remaining_usd": max(0.0, float(self._cap) - float(total)),
-                "budget_used_pct": round(
-                    float(total) / float(self._cap) * 100, 1
-                ) if float(self._cap) > 0 else 0.0,
+                "budget_used_pct": round(float(total) / float(self._cap) * 100, 1)
+                if float(self._cap) > 0
+                else 0.0,
                 "api_calls": calls,
                 "tokens_consumed": tokens,
                 "vectors_from_cache": cached,
-                "computed_at": datetime.now(tz=timezone.utc).isoformat(),
+                "computed_at": datetime.now(tz=UTC).isoformat(),
             }
         except Exception:
             logger.exception("CostGuard.get_daily_summary failed")
@@ -125,10 +124,9 @@ class CostGuard:
             import psycopg2
 
             conn = psycopg2.connect(libpq_dsn(self._db_url))
-            with conn:
-                with conn.cursor() as cur:
-                    cur.execute(
-                        """
+            with conn, conn.cursor() as cur:
+                cur.execute(
+                    """
                         SELECT
                             DATE(logged_at) AS day,
                             org_id,
@@ -141,9 +139,9 @@ class CostGuard:
                         GROUP BY DATE(logged_at), org_id, job_type
                         ORDER BY day DESC, cost_usd DESC
                         """,
-                        (limit,),
-                    )
-                    rows = cur.fetchall()
+                    (limit,),
+                )
+                rows = cur.fetchall()
             conn.close()
             return [
                 {
@@ -170,18 +168,17 @@ class CostGuard:
 
             conn = psycopg2.connect(libpq_dsn(self._db_url))
             today = date.today().isoformat()
-            with conn:
-                with conn.cursor() as cur:
-                    cur.execute(
-                        """
+            with conn, conn.cursor() as cur:
+                cur.execute(
+                    """
                         SELECT COALESCE(SUM(cost_usd)::numeric, 0)
                         FROM embedding_costs
                         WHERE DATE(logged_at) = %s
                           AND org_id = %s
                         """,
-                        (today, org_id),
-                    )
-                    result = cur.fetchone()
+                    (today, org_id),
+                )
+                result = cur.fetchone()
             conn.close()
             return Decimal(str(result[0])) if result else Decimal("0")
         except Exception:

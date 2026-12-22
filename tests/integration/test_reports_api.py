@@ -3,20 +3,20 @@
 Uses in-memory SQLite with the same SQLite type-patching pattern as
 test_multi_tenant_isolation.py. No PostgreSQL or PDF rendering required.
 """
+
 from __future__ import annotations
 
 import uuid
-from typing import AsyncGenerator
-from unittest.mock import AsyncMock, patch
+from collections.abc import AsyncGenerator
 
 import pytest
 import pytest_asyncio
 from fastapi import Request
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 # SQLite type patches (same pattern as test_multi_tenant_isolation.py)
 from sqlalchemy.dialects.sqlite.base import SQLiteTypeCompiler  # type: ignore[attr-defined]
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 SQLiteTypeCompiler.visit_JSONB = SQLiteTypeCompiler.visit_JSON  # type: ignore[attr-defined]
 SQLiteTypeCompiler.visit_UUID = lambda self, type_, **kw: "VARCHAR(36)"  # type: ignore[attr-defined]
@@ -27,9 +27,7 @@ from apps.api.auth.context import OrgContext, get_org_context
 from apps.api.database import Base, get_db
 from apps.api.main import app
 from apps.api.models.brand import BrandORM
-from apps.api.models.db import AlertORM
 from apps.api.models.report import AlertRuleORM, ReportORM
-from apps.api.models.sps_score import SPSScoreORM
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -100,13 +98,19 @@ async def client_b(db):
 # Seed helpers
 # ---------------------------------------------------------------------------
 
+
 async def _seed_brand(db: AsyncSession, org_id: str, name: str = "TestBrand") -> BrandORM:
     brand = BrandORM(
         id=uuid.uuid4(),
         organization_id=org_id,
         name=name,
         slug=f"{name.lower().replace(' ', '-')}-{uuid.uuid4().hex[:6]}",
-        manifest={"true_attributes": ["reliable"], "false_attributes": [], "competitor_list": [], "regulatory_claims_to_avoid": []},
+        manifest={
+            "true_attributes": ["reliable"],
+            "false_attributes": [],
+            "competitor_list": [],
+            "regulatory_claims_to_avoid": [],
+        },
     )
     db.add(brand)
     await db.commit()
@@ -116,6 +120,7 @@ async def _seed_brand(db: AsyncSession, org_id: str, name: str = "TestBrand") ->
 
 async def _seed_report(db: AsyncSession, org_id: str, brand_id: uuid.UUID) -> ReportORM:
     from datetime import date
+
     report = ReportORM(
         id=uuid.uuid4(),
         organization_id=org_id,
@@ -131,9 +136,7 @@ async def _seed_report(db: AsyncSession, org_id: str, brand_id: uuid.UUID) -> Re
     return report
 
 
-async def _seed_alert_rule(
-    db: AsyncSession, org_id: str, brand_id: uuid.UUID
-) -> AlertRuleORM:
+async def _seed_alert_rule(db: AsyncSession, org_id: str, brand_id: uuid.UUID) -> AlertRuleORM:
     rule = AlertRuleORM(
         id=uuid.uuid4(),
         organization_id=org_id,
@@ -153,6 +156,7 @@ async def _seed_alert_rule(
 # ---------------------------------------------------------------------------
 # Reports API tests
 # ---------------------------------------------------------------------------
+
 
 class TestListReports:
     async def test_empty_list_for_new_org(self, client_a) -> None:
@@ -216,6 +220,7 @@ class TestDownloadPDF:
 # ---------------------------------------------------------------------------
 # Alert Rules API tests
 # ---------------------------------------------------------------------------
+
 
 class TestCreateAlertRule:
     async def test_create_sps_threshold_rule(self, client_a, db) -> None:
@@ -324,6 +329,7 @@ class TestDeleteAlertRule:
 # Compliance export
 # ---------------------------------------------------------------------------
 
+
 class TestComplianceExport:
     async def test_404_for_other_org_brand(self, client_a, client_b, db) -> None:
         brand_b = await _seed_brand(db, ORG_B, "ComplianceBrand")
@@ -334,7 +340,9 @@ class TestComplianceExport:
         brand = await _seed_brand(db, ORG_A, "ComplianceOwn")
         resp = await client_a.get(f"/api/v1/brands/{brand.id}/compliance-export")
         assert resp.status_code == 200
-        assert "ndjson" in resp.headers["content-type"] or "jsonl" in resp.headers.get("content-disposition", "")
+        assert "ndjson" in resp.headers["content-type"] or "jsonl" in resp.headers.get(
+            "content-disposition", ""
+        )
 
     async def test_first_line_is_brand_manifest(self, client_a, db) -> None:
         import json as _json

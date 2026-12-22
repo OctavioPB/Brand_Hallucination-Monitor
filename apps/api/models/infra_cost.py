@@ -1,4 +1,5 @@
 """InfraCostORM — DAG-level cost tagging for Airflow tasks."""
+
 from __future__ import annotations
 
 import uuid
@@ -17,9 +18,7 @@ class InfraCostORM(Base):
 
     __tablename__ = "infra_costs"
 
-    id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
-    )
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     organization_id: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
     dag_run_id: Mapped[str] = mapped_column(String(255), nullable=False)
     dag_id: Mapped[str] = mapped_column(String(255), nullable=False)

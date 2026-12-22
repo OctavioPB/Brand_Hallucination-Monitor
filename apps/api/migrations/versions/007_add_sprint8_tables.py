@@ -4,6 +4,7 @@ Revision ID: 007
 Revises: 006
 Create Date: 2026-05-14
 """
+
 from __future__ import annotations
 
 import sqlalchemy as sa
@@ -81,9 +82,7 @@ def upgrade() -> None:
         sa.Column("error_message", sa.Text(), nullable=True),
         sa.Column("sent_at", sa.DateTime(timezone=True), nullable=True),
     )
-    op.create_index(
-        "ix_alert_notifications_alert_id", "alert_notifications", ["alert_id"]
-    )
+    op.create_index("ix_alert_notifications_alert_id", "alert_notifications", ["alert_id"])
 
 
 def downgrade() -> None:

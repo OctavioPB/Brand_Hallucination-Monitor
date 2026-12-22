@@ -1,4 +1,5 @@
 """Claim verification: verdict table, keyword rules and judge handling."""
+
 from __future__ import annotations
 
 import json
@@ -8,12 +9,13 @@ from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
+from pydantic import ValidationError
+
 from apps.api.models.brand import BrandFact, BrandManifest
 from ml.hallucination.claims import RULES, Finding, verdict_for, verify_answer
 from ml.hallucination.prober import plan_tasks
 from ml.hallucination.prompts import build_prompts
 from ml.llm.client import Completion, LLMClient, LLMError
-from pydantic import ValidationError
 
 TODAY = date(2026, 12, 22)
 MANIFEST = BrandManifest(
@@ -26,8 +28,11 @@ MANIFEST = BrandManifest(
 
 def _rules(answer: str, manifest: BrandManifest = MANIFEST) -> list[Finding]:
     return verify_answer(
-        answer, subject="AcmeCorp", facts=manifest.all_facts(),
-        competitors=manifest.competitor_list, on=TODAY,
+        answer,
+        subject="AcmeCorp",
+        facts=manifest.all_facts(),
+        competitors=manifest.competitor_list,
+        on=TODAY,
     ).findings
 
 
@@ -38,7 +43,9 @@ def test_old_manifests_still_load_and_ids_are_stable() -> None:
     again = BrandManifest(**json.loads(MANIFEST.model_dump_json()))
     assert [f.id for f in again.all_facts()] == [f.id for f in MANIFEST.all_facts()]
     assert {f.kind: f.severity for f in MANIFEST.all_facts()} == {
-        "true": "MEDIUM", "false": "HIGH", "regulatory": "CRITICAL",
+        "true": "MEDIUM",
+        "false": "HIGH",
+        "regulatory": "CRITICAL",
     }
 
 
@@ -107,11 +114,14 @@ def test_fair_comparison_and_complaints_are_not_errors() -> None:
     assert _rules("Users hate the terrible support at AcmeCorp.") == []
 
 
-@pytest.mark.parametrize("answer", [
-    "AcmeCorp is a subsidiary of BetaTech.",
-    "AcmeCorp, formerly BetaTech, sells software.",
-    "BetaTech is wrong, but AcmeCorp is owned by BetaTech.",
-])
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "AcmeCorp is a subsidiary of BetaTech.",
+        "AcmeCorp, formerly BetaTech, sells software.",
+        "BetaTech is wrong, but AcmeCorp is owned by BetaTech.",
+    ],
+)
 def test_identity_confusion(answer: str) -> None:
     [finding] = _rules(answer)
     assert (finding.confused_with, finding.severity) == ("BetaTech", "HIGH")
@@ -124,7 +134,9 @@ def test_denied_confusion_is_not_flagged() -> None:
 def test_negation_only_affects_its_own_clause() -> None:
     findings = _rules("AcmeCorp is SOC2 certified and not open-source, but it is FDA approved.")
     assert {f.fact_statement: f.verdict for f in findings} == {
-        "SOC2 certified": "supported", "open-source": "supported", "FDA approved": "contradicted",
+        "SOC2 certified": "supported",
+        "open-source": "supported",
+        "FDA approved": "contradicted",
     }
 
 
@@ -139,8 +151,13 @@ def test_spanish_negation() -> None:
 
 def _claim(**overrides: Any) -> dict[str, Any]:
     return {
-        "quote": "founded in 2009", "claim": "AcmeCorp was founded in 2009", "topic": "other",
-        "stance": "neutral", "fact_id": None, "relation": "none", "confused_with": None,
+        "quote": "founded in 2009",
+        "claim": "AcmeCorp was founded in 2009",
+        "topic": "other",
+        "stance": "neutral",
+        "fact_id": None,
+        "relation": "none",
+        "confused_with": None,
         **overrides,
     }
 
@@ -155,8 +172,13 @@ def _judge(claims: list[dict[str, Any]] | Exception, answer: str) -> Any:
             "judge", "judge", json.dumps({"claims": claims}), 10, 5, 1, Decimal("0.001")
         )
     result = verify_answer(
-        answer, subject="AcmeCorp", facts=MANIFEST.all_facts(),
-        competitors=MANIFEST.competitor_list, client=client, judge_model="judge", on=TODAY,
+        answer,
+        subject="AcmeCorp",
+        facts=MANIFEST.all_facts(),
+        competitors=MANIFEST.competitor_list,
+        client=client,
+        judge_model="judge",
+        on=TODAY,
     )
     return result, client
 
@@ -168,7 +190,9 @@ def test_judge_contradiction_uses_the_fact_severity() -> None:
     )
     [finding] = result.findings
     assert (finding.verdict, finding.severity, finding.fact_id) == (
-        "contradicted", "MEDIUM", fact.id,
+        "contradicted",
+        "MEDIUM",
+        fact.id,
     )
     assert result.cost_usd == Decimal("0.001")
 

@@ -1,4 +1,5 @@
 """Auth endpoints — API key management."""
+
 from __future__ import annotations
 
 import uuid
@@ -28,6 +29,7 @@ DbDep = Annotated[AsyncSession, Depends(get_db)]
 # Pydantic schemas
 # ---------------------------------------------------------------------------
 
+
 class ApiKeyCreate(BaseModel):
     name: str = Field(min_length=1, max_length=128)
     role: str = Field(default="analyst", pattern="^(admin|analyst|viewer)$")
@@ -49,12 +51,14 @@ class ApiKeyResponse(BaseModel):
 
 class ApiKeyCreated(ApiKeyResponse):
     """Only returned once on creation — contains the raw key."""
+
     raw_key: str
 
 
 # ---------------------------------------------------------------------------
 # POST /api/v1/auth/api-keys
 # ---------------------------------------------------------------------------
+
 
 @router.post(
     "/api-keys",
@@ -93,11 +97,13 @@ async def create_new_api_key(
 # GET /api/v1/auth/api-keys
 # ---------------------------------------------------------------------------
 
+
 @router.get("/api-keys", response_model=list[ApiKeyResponse])
 async def list_api_keys(org_ctx: OrgContextDep, db: DbDep) -> list[ApiKeyResponse]:
     """List all API keys for the caller's organization (raw key is never returned)."""
     result = await db.execute(
-        select(ApiKeyORM).where(ApiKeyORM.organization_id == org_ctx.organization_id)
+        select(ApiKeyORM)
+        .where(ApiKeyORM.organization_id == org_ctx.organization_id)
         .order_by(ApiKeyORM.created_at.desc())
     )
     keys = result.scalars().all()
@@ -107,6 +113,7 @@ async def list_api_keys(org_ctx: OrgContextDep, db: DbDep) -> list[ApiKeyRespons
 # ---------------------------------------------------------------------------
 # DELETE /api/v1/auth/api-keys/{key_id}
 # ---------------------------------------------------------------------------
+
 
 @router.delete(
     "/api-keys/{key_id}",

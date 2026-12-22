@@ -1,13 +1,14 @@
 """Abstract base class for all ingestion producers."""
+
 from __future__ import annotations
 
 import abc
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime
 
 import structlog
 
-from apps.workers.kafka.client import ProducerClient, send_to_dlq
+from apps.workers.kafka.client import ProducerClient
 from apps.workers.kafka.schemas import BrandMentionEvent, SourceType
 from apps.workers.kafka.topics import Topics
 
@@ -37,7 +38,9 @@ class BaseProducer(abc.ABC):
 
     source_type: SourceType = SourceType.UNKNOWN  # override in subclass
 
-    def __init__(self, config: ProducerConfig, producer_client: ProducerClient | None = None) -> None:
+    def __init__(
+        self, config: ProducerConfig, producer_client: ProducerClient | None = None
+    ) -> None:
         self.config = config
         self._client = producer_client or ProducerClient()
         self._emitted: int = 0

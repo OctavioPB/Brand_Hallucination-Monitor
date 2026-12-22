@@ -1,18 +1,19 @@
 """Unit tests for AlertRulesEngine."""
+
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 from apps.api.services.alert_rules import AlertRulesEngine
 
-
 # ---------------------------------------------------------------------------
 # Fixtures
 # ---------------------------------------------------------------------------
+
 
 def _make_settings(cooldown_minutes: int = 60) -> MagicMock:
     s = MagicMock()
@@ -48,7 +49,7 @@ def _make_sps_row(score: float, slug: str = "reliability") -> MagicMock:
     row = MagicMock(spec=SPSScoreORM)
     row.score = score
     row.intent_cluster_slug = slug
-    row.calculated_at = datetime.now(tz=timezone.utc)
+    row.calculated_at = datetime.now(tz=UTC)
     return row
 
 
@@ -83,6 +84,7 @@ def _make_db_no_sps() -> AsyncMock:
 # Cooldown logic
 # ---------------------------------------------------------------------------
 
+
 class TestCooldown:
     def test_not_on_cooldown_if_never_triggered(self) -> None:
         engine = AlertRulesEngine(AsyncMock(), _make_settings())
@@ -91,22 +93,19 @@ class TestCooldown:
 
     def test_on_cooldown_within_window(self) -> None:
         engine = AlertRulesEngine(AsyncMock(), _make_settings(cooldown_minutes=60))
-        rule = _make_rule(
-            last_triggered_at=datetime.now(tz=timezone.utc) - timedelta(minutes=30)
-        )
+        rule = _make_rule(last_triggered_at=datetime.now(tz=UTC) - timedelta(minutes=30))
         assert engine._is_on_cooldown(rule) is True
 
     def test_not_on_cooldown_after_window_expires(self) -> None:
         engine = AlertRulesEngine(AsyncMock(), _make_settings(cooldown_minutes=60))
-        rule = _make_rule(
-            last_triggered_at=datetime.now(tz=timezone.utc) - timedelta(minutes=90)
-        )
+        rule = _make_rule(last_triggered_at=datetime.now(tz=UTC) - timedelta(minutes=90))
         assert engine._is_on_cooldown(rule) is False
 
 
 # ---------------------------------------------------------------------------
 # sps_threshold evaluation
 # ---------------------------------------------------------------------------
+
 
 class TestSPSThreshold:
     @pytest.mark.asyncio
@@ -163,6 +162,7 @@ class TestSPSThreshold:
 # evaluate_all — integration across multiple rules
 # ---------------------------------------------------------------------------
 
+
 class TestEvaluateAll:
     @pytest.mark.asyncio
     async def test_skips_rules_on_cooldown(self) -> None:
@@ -172,7 +172,7 @@ class TestEvaluateAll:
 
         # Rules result
         rule_on_cooldown = _make_rule(
-            last_triggered_at=datetime.now(tz=timezone.utc) - timedelta(minutes=10)
+            last_triggered_at=datetime.now(tz=UTC) - timedelta(minutes=10)
         )
         rules_scalars = MagicMock()
         rules_scalars.all = MagicMock(return_value=[rule_on_cooldown])

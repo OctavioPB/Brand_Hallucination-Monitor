@@ -1,12 +1,12 @@
 """Unit tests: Kafka event schema models."""
+
 import hashlib
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
 from apps.workers.kafka.schemas import (
     BrandMentionEvent,
-    CompetitorMentionEvent,
     ReviewEvent,
     ReviewPlatform,
     SourceType,
@@ -15,8 +15,10 @@ from apps.workers.kafka.schemas import (
 
 class TestBrandMentionEvent:
     def test_content_hash_auto_computed(self):
-        event = BrandMentionEvent(brand_name="Acme", raw_text="Hello Acme!", source_type=SourceType.MANUAL)
-        expected = hashlib.sha256("Hello Acme!".encode()).hexdigest()
+        event = BrandMentionEvent(
+            brand_name="Acme", raw_text="Hello Acme!", source_type=SourceType.MANUAL
+        )
+        expected = hashlib.sha256(b"Hello Acme!").hexdigest()
         assert event.content_hash == expected
 
     def test_explicit_content_hash_preserved(self):
@@ -29,7 +31,7 @@ class TestBrandMentionEvent:
         assert event.content_hash == "custom-hash"
 
     def test_from_raw_text_factory(self):
-        published = datetime(2026, 5, 14, 12, 0, 0, tzinfo=timezone.utc)
+        published = datetime(2026, 5, 14, 12, 0, 0, tzinfo=UTC)
         event = BrandMentionEvent.from_raw_text(
             brand_name="Acme",
             raw_text="Acme launches new product",
@@ -65,6 +67,7 @@ class TestReviewEvent:
 
     def test_rating_validation_out_of_range(self):
         from pydantic import ValidationError
+
         with pytest.raises(ValidationError, match="rating must be in"):
             ReviewEvent(
                 platform=ReviewPlatform.G2,
@@ -94,7 +97,7 @@ class TestReviewEvent:
             review_id="c001",
             body="Some review text",
         )
-        expected = hashlib.sha256("Some review text".encode()).hexdigest()
+        expected = hashlib.sha256(b"Some review text").hexdigest()
         assert review.content_hash == expected
 
 

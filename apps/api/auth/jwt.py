@@ -11,9 +11,10 @@ Token generation for tests / dev:
   from apps.api.auth.jwt import create_token
   token = create_token(organization_id="org-123", role="admin")
 """
+
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import structlog
@@ -24,6 +25,7 @@ logger = structlog.get_logger(__name__)
 
 def _get_secret() -> str:
     from apps.api.config import get_settings
+
     return get_settings().jwt_secret
 
 
@@ -42,13 +44,15 @@ def decode_jwt(token: str) -> dict[str, Any]:
             options={"require": ["exp", "sub"]},
         )
         return payload
-    except pyjwt.ExpiredSignatureError:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token has expired")
+    except pyjwt.ExpiredSignatureError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Token has expired"
+        ) from exc
     except pyjwt.InvalidTokenError as exc:
         logger.warning("JWT validation failed", error=str(exc))
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or malformed token"
-        )
+        ) from exc
 
 
 def create_token(
@@ -63,7 +67,7 @@ def create_token(
     except ImportError as exc:
         raise RuntimeError("PyJWT not installed") from exc
 
-    now = datetime.now(tz=timezone.utc)
+    now = datetime.now(tz=UTC)
     payload = {
         "sub": user_id,
         "organization_id": organization_id,

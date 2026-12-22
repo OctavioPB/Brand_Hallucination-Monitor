@@ -1,18 +1,19 @@
 """Unit tests for AlertDispatcher service."""
+
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from apps.api.services.alert_dispatcher import AlertDispatcher, _alert_payload, _hmac_signature
 
-
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
 
 def _make_alert(severity: str = "CRITICAL") -> MagicMock:
     alert = MagicMock()
@@ -22,7 +23,7 @@ def _make_alert(severity: str = "CRITICAL") -> MagicMock:
     alert.severity = severity
     alert.alert_type = "sps_threshold_breach"
     alert.message = "SPS dropped below threshold"
-    alert.created_at = datetime(2026, 5, 14, 10, 0, 0, tzinfo=timezone.utc)
+    alert.created_at = datetime(2026, 5, 14, 10, 0, 0, tzinfo=UTC)
     return alert
 
 
@@ -44,6 +45,7 @@ def _make_settings(
 # _alert_payload
 # ---------------------------------------------------------------------------
 
+
 class TestAlertPayload:
     def test_contains_required_keys(self) -> None:
         alert = _make_alert()
@@ -62,6 +64,7 @@ class TestAlertPayload:
 # _hmac_signature
 # ---------------------------------------------------------------------------
 
+
 class TestHmacSignature:
     def test_deterministic(self) -> None:
         payload = b"hello world"
@@ -79,6 +82,7 @@ class TestHmacSignature:
 # ---------------------------------------------------------------------------
 # _severity_matches
 # ---------------------------------------------------------------------------
+
 
 class TestSeverityMatches:
     def test_match(self) -> None:
@@ -100,6 +104,7 @@ class TestSeverityMatches:
 # ---------------------------------------------------------------------------
 # _dispatch_slack — no URL configured skips dispatch
 # ---------------------------------------------------------------------------
+
 
 class TestDispatchSlack:
     @pytest.mark.asyncio
@@ -155,6 +160,7 @@ class TestDispatchSlack:
 # ---------------------------------------------------------------------------
 # _dispatch_email — skips if no Resend key
 # ---------------------------------------------------------------------------
+
 
 class TestDispatchEmail:
     @pytest.mark.asyncio

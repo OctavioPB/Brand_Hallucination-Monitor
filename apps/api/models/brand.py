@@ -1,11 +1,12 @@
 """Brand domain models (Pydantic v2) and ORM mapping."""
+
 import hashlib
 import uuid
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
-from sqlalchemy import DateTime, String, Text
+from sqlalchemy import DateTime, String
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
@@ -42,7 +43,11 @@ class BrandORM(Base):
 # -----------------------------------------------------------------------
 FactKind = Literal["true", "false", "regulatory"]
 Severity = Literal["LOW", "MEDIUM", "HIGH", "CRITICAL"]
-_DEFAULT_SEVERITY: dict[str, Severity] = {"true": "MEDIUM", "false": "HIGH", "regulatory": "CRITICAL"}
+_DEFAULT_SEVERITY: dict[str, Severity] = {
+    "true": "MEDIUM",
+    "false": "HIGH",
+    "regulatory": "CRITICAL",
+}
 
 
 def _fact_id(kind: str, statement: str) -> str:

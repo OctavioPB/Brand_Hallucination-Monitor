@@ -1,11 +1,12 @@
 """EmbeddingResult domain models (Pydantic v2) and ORM mapping."""
+
 import uuid
 from datetime import datetime
 from enum import StrEnum
 
-from pydantic import BaseModel, Field
-from sqlalchemy import DateTime, Float, Integer, String, Text
-from sqlalchemy.dialects.postgresql import ARRAY, UUID
+from pydantic import BaseModel
+from sqlalchemy import DateTime, Integer, String
+from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 
@@ -28,7 +29,9 @@ class EmbeddingResultORM(Base):
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     brand_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, index=True)
     source_text_hash: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
-    model: Mapped[str] = mapped_column(String(128), nullable=False, default="text-embedding-3-small")
+    model: Mapped[str] = mapped_column(
+        String(128), nullable=False, default="text-embedding-3-small"
+    )
     dimensions: Mapped[int] = mapped_column(Integer, nullable=False, default=1536)
     qdrant_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     tokens_used: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

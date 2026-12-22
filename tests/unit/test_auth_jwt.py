@@ -2,18 +2,20 @@
 
 Tests do not require Redis or PostgreSQL.
 """
+
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import UTC, timedelta
 
 import pytest
 
 # Guard: skip if PyJWT not installed (Docker-only environment)
 pyjwt = pytest.importorskip("jwt", reason="PyJWT not installed")
 
+from fastapi import HTTPException
+
 from apps.api.auth.jwt import create_token, decode_jwt
 from apps.api.config import get_settings
-from fastapi import HTTPException
 
 
 class TestCreateToken:
@@ -65,15 +67,16 @@ class TestDecodeJwt:
 
     def test_supabase_app_metadata_format(self) -> None:
         """JWT with app_metadata nesting (Supabase format) is decoded correctly."""
+        from datetime import datetime
+
         import jwt as pyjwt
-        from datetime import datetime, timezone
 
         settings = get_settings()
         payload = {
             "sub": "supabase-user-id",
             "app_metadata": {"organization_id": "org-supabase", "role": "viewer"},
-            "iat": datetime.now(tz=timezone.utc),
-            "exp": datetime.now(tz=timezone.utc) + timedelta(hours=1),
+            "iat": datetime.now(tz=UTC),
+            "exp": datetime.now(tz=UTC) + timedelta(hours=1),
         }
         token = pyjwt.encode(payload, settings.jwt_secret, algorithm="HS256")
         decoded = decode_jwt(token)
@@ -92,15 +95,17 @@ class TestOrgContextFromJwt:
         assert ctx.role == "analyst"
 
     def test_app_metadata_payload(self) -> None:
+        from datetime import datetime
+
         import jwt as pyjwt
-        from datetime import datetime, timezone
+
         from apps.api.auth.context import _auth_via_jwt
 
         settings = get_settings()
         payload = {
             "sub": "user-x",
             "app_metadata": {"organization_id": "org-meta", "role": "viewer"},
-            "exp": datetime.now(tz=timezone.utc) + timedelta(hours=1),
+            "exp": datetime.now(tz=UTC) + timedelta(hours=1),
         }
         token = pyjwt.encode(payload, settings.jwt_secret, algorithm="HS256")
         ctx = _auth_via_jwt(token)
@@ -108,15 +113,17 @@ class TestOrgContextFromJwt:
         assert ctx.role == "viewer"
 
     def test_missing_organization_id_raises_401(self) -> None:
+        from datetime import datetime
+
         import jwt as pyjwt
-        from datetime import datetime, timezone
+
         from apps.api.auth.context import _auth_via_jwt
 
         settings = get_settings()
         payload = {
             "sub": "user-x",
             # no organization_id
-            "exp": datetime.now(tz=timezone.utc) + timedelta(hours=1),
+            "exp": datetime.now(tz=UTC) + timedelta(hours=1),
         }
         token = pyjwt.encode(payload, settings.jwt_secret, algorithm="HS256")
         with pytest.raises(HTTPException) as exc_info:

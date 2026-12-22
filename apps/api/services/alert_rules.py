@@ -10,10 +10,11 @@ Usage:
     engine = AlertRulesEngine(db_session, settings)
     fired = await engine.evaluate_all(organization_id="org_123")
 """
+
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import structlog
 from sqlalchemy import ColumnElement, Select, func, select
@@ -62,9 +63,7 @@ class AlertRulesEngine:
             )
         return fired
 
-    async def evaluate_brand(
-        self, organization_id: str, brand_id: uuid.UUID
-    ) -> list[AlertORM]:
+    async def evaluate_brand(self, organization_id: str, brand_id: uuid.UUID) -> list[AlertORM]:
         """Evaluate only rules that belong to a specific brand."""
         rules_result = await self._db.execute(
             select(AlertRuleORM).where(
@@ -181,11 +180,9 @@ class AlertRulesEngine:
         if rule.last_triggered_at is None:
             return False
         cooldown = timedelta(minutes=self._settings.alert_rule_cooldown_minutes)
-        return datetime.now(tz=timezone.utc) - rule.last_triggered_at < cooldown
+        return datetime.now(tz=UTC) - rule.last_triggered_at < cooldown
 
-    def _create_alert(
-        self, rule: AlertRuleORM, alert_type: str, message: str
-    ) -> AlertORM:
+    def _create_alert(self, rule: AlertRuleORM, alert_type: str, message: str) -> AlertORM:
         alert = AlertORM(
             id=uuid.uuid4(),
             organization_id=rule.organization_id,
@@ -206,5 +203,5 @@ class AlertRulesEngine:
         return alert
 
     async def _mark_triggered(self, rule: AlertRuleORM) -> None:
-        rule.last_triggered_at = datetime.now(tz=timezone.utc)
+        rule.last_triggered_at = datetime.now(tz=UTC)
         self._db.add(rule)

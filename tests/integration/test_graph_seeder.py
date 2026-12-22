@@ -6,14 +6,15 @@ Verifies:
   - AssociationWrite batch correctly maps scored_events → graph edges
   - write_associations_to_graph DAG task is fail-open on Neo4j unavailability
 """
+
 import re
+from datetime import UTC, datetime
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 
 from apps.api.graph.queries import AssociationWrite, write_associations_batch
-
 
 # ---------------------------------------------------------------------------
 # Cypher file validation
@@ -47,8 +48,14 @@ class TestCypherFiles:
 
     def test_seed_cypher_has_six_intent_clusters(self) -> None:
         content = (_INFRA_NEO4J / "seed.cypher").read_text()
-        slugs = ["reliability", "innovation", "pricing_value",
-                 "market_leadership", "compliance", "support_quality"]
+        slugs = [
+            "reliability",
+            "innovation",
+            "pricing_value",
+            "market_leadership",
+            "compliance",
+            "support_quality",
+        ]
         for slug in slugs:
             assert f"slug: '{slug}'" in content, f"Missing cluster: {slug}"
 
@@ -85,6 +92,7 @@ class TestCypherFiles:
 # Seeder logic with mocked client
 # ---------------------------------------------------------------------------
 
+
 class TestSeederWithMockedClient:
     def test_apply_schema_calls_apply_cypher_file(self) -> None:
         from apps.api.graph.seeder import apply_schema
@@ -114,6 +122,7 @@ class TestSeederWithMockedClient:
 # write_associations_batch with in-process mock
 # ---------------------------------------------------------------------------
 
+
 class TestWriteAssociationsBatch:
     def _make_scored_events(self, n: int) -> list[dict]:
         return [
@@ -141,10 +150,10 @@ class TestWriteAssociationsBatch:
             }
             for i in range(100)
         ]
-        from datetime import datetime, timezone
+        from datetime import datetime
 
         hash_to_event = {e["content_hash"]: e for e in events}
-        now_iso = datetime.now(timezone.utc).isoformat()
+        now_iso = datetime.now(UTC).isoformat()
 
         associations = []
         for item in scored:
@@ -186,59 +195,26 @@ class TestWriteAssociationsBatch:
 # write_associations_to_graph DAG task — fail-open on Neo4j unavailability
 # ---------------------------------------------------------------------------
 
+
 class TestWriteAssociationsToGraphTask:
-    def test_fail_open_when_neo4j_unavailable(self) -> None:
-        """Task should return 0 (not raise) when Neo4j connection fails."""
-        scored = [
-            {
-                "content_hash": "abc123",
-                "brand_id": "brand-001",
-                "sps_scores": {"reliability": 0.8},
-            }
-        ]
-        events = [
-            {
-                "content_hash": "abc123",
-                "brand_id": "brand-001",
-                "organization_id": "org-001",
-                "brand_name_hint": "AcmeCorp",
-            }
-        ]
+    def test_write_error_reaches_the_dag_task(self) -> None:
+        """The DAG task is the one that fails open, so the error must not be swallowed here."""
+        association = AssociationWrite(
+            brand_id="brand-001",
+            brand_name="AcmeCorp",
+            brand_slug="acmecorp",
+            organization_id="org-001",
+            concept_slug="reliability",
+            concept_display_name="Reliability",
+            score=0.8,
+            source="embedding_batch",
+            timestamp=datetime.now(UTC).isoformat(),
+        )
+        client = MagicMock()
+        client.run_write_batch.side_effect = ConnectionError("Neo4j down")
 
-        with patch("apps.api.graph.client.Neo4jClient") as MockClient:
-            MockClient.return_value.__enter__.side_effect = ConnectionError("Neo4j down")
-            MockClient.return_value.__exit__ = MagicMock(return_value=False)
-
-            # Import the function under test (it lives in the DAG file)
-            # We test the logic directly rather than importing the Airflow task
-            # to avoid Airflow dependency in unit test env.
-            from datetime import datetime, timezone
-
-            try:
-                from apps.api.graph.client import Neo4jClient
-                from apps.api.graph.queries import AssociationWrite, write_associations_batch
-
-                associations = [
-                    AssociationWrite(
-                        brand_id="brand-001",
-                        brand_name="AcmeCorp",
-                        brand_slug="acmecorp",
-                        organization_id="org-001",
-                        concept_slug="reliability",
-                        concept_display_name="Reliability",
-                        score=0.8,
-                        source="embedding_batch",
-                        timestamp=datetime.now(timezone.utc).isoformat(),
-                    )
-                ]
-                client_mock = MagicMock()
-                client_mock.run_write_batch.side_effect = ConnectionError("Neo4j down")
-                result = write_associations_batch(client_mock, associations)
-                # write_associations_batch propagates the error — fail-open is in the DAG task
-                # Just verify the function doesn't silently swallow the error
-                assert False, "Should have raised"
-            except (ConnectionError, Exception):
-                pass  # Expected — the DAG task wraps this in try/except
+        with pytest.raises(ConnectionError):
+            write_associations_batch(client, [association])
 
     def test_empty_scored_events_returns_zero(self) -> None:
         client = MagicMock()

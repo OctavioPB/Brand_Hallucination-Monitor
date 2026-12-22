@@ -11,12 +11,11 @@ Brand lookup strategy:
 Why sync DB access: this consumer runs in a Celery worker thread, not in
 FastAPI's async loop. Using `psycopg2` directly is correct here.
 """
+
 from __future__ import annotations
 
+import contextlib
 import json
-import logging
-import re
-from functools import lru_cache
 
 import structlog
 from confluent_kafka import Message
@@ -43,15 +42,20 @@ class EnrichmentConsumer(BaseConsumer):
 
     def __init__(self, redis_client: Redis | None = None, **kwargs: object) -> None:  # type: ignore[override]
         super().__init__(**kwargs)  # type: ignore[arg-type]
-        self._redis: Redis = redis_client or Redis.from_url(settings.redis_url, decode_responses=True)
+        self._redis: Redis = redis_client or Redis.from_url(
+            settings.redis_url, decode_responses=True
+        )
         self._db_conn = self._build_db_connection()
 
     def _build_db_connection(self) -> object | None:
         try:
             import psycopg2
+
             return psycopg2.connect(libpq_dsn(settings.database_url_sync))
         except Exception as exc:
-            logger.warning("Cannot connect to DB for enrichment — brand lookup disabled", error=str(exc))
+            logger.warning(
+                "Cannot connect to DB for enrichment — brand lookup disabled", error=str(exc)
+            )
             return None
 
     def process_message(self, event: BrandMentionEvent, raw_msg: Message) -> None:
@@ -59,6 +63,7 @@ class EnrichmentConsumer(BaseConsumer):
 
         if brand_info is None:
             from apps.workers.kafka.client import send_to_dlq
+
             send_to_dlq(
                 self._producer,
                 original_topic=raw_msg.topic(),
@@ -109,10 +114,8 @@ class EnrichmentConsumer(BaseConsumer):
                     return None
                 result = {"brand_id": row[0], "organization_id": row[1]}
                 # Populate cache
-                try:
+                with contextlib.suppress(Exception):
                     self._redis.set(cache_key, json.dumps(result), ex=_BRAND_CACHE_TTL)
-                except Exception:
-                    pass
                 return result
         except Exception as exc:
             logger.error("DB brand lookup failed", error=str(exc), brand_name=brand_name)
@@ -120,7 +123,5 @@ class EnrichmentConsumer(BaseConsumer):
 
     def __del__(self) -> None:
         if self._db_conn:
-            try:
+            with contextlib.suppress(Exception):
                 self._db_conn.close()  # type: ignore[union-attr]
-            except Exception:
-                pass

@@ -1,4 +1,5 @@
 """SPSScore ORM — Semantic Proximity Score time-series per brand × intent cluster."""
+
 import uuid
 from datetime import datetime
 

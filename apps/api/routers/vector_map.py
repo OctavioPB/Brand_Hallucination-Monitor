@@ -7,12 +7,15 @@ The 2D coordinates are derived from SPS scores across all intent clusters.
 Sprint 9 adds Redis caching so repeated GET requests within 1 hour are served
 from cache instead of hitting the DB on every call (target: < 200ms P95).
 """
+
 from __future__ import annotations
 
 import asyncio
 import json
 import uuid
-from typing import Annotated, AsyncGenerator
+from collections.abc import AsyncGenerator
+from datetime import UTC
+from typing import Annotated
 
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -44,7 +47,9 @@ def _get_redis():
     """Return a Redis client from config. Returns None if Redis is unavailable."""
     try:
         import redis as redis_lib
+
         from apps.api.config import get_settings
+
         return redis_lib.from_url(get_settings().redis_url, decode_responses=True)
     except Exception:
         return None
@@ -79,7 +84,7 @@ async def _build_snapshot(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Brand not found")
 
     # Fetch latest SPS score per intent cluster
-    from sqlalchemy import func, text
+    from sqlalchemy import func
 
     subq = (
         select(
@@ -92,11 +97,13 @@ async def _build_snapshot(
     )
 
     scores_result = await db.execute(
-        select(SPSScoreORM).join(
+        select(SPSScoreORM)
+        .join(
             subq,
             (SPSScoreORM.intent_cluster_slug == subq.c.intent_cluster_slug)
             & (SPSScoreORM.calculated_at == subq.c.latest_at),
-        ).where(SPSScoreORM.brand_id == brand_id, SPSScoreORM.competitor_id.is_(None))
+        )
+        .where(SPSScoreORM.brand_id == brand_id, SPSScoreORM.competitor_id.is_(None))
     )
     scores = scores_result.scalars().all()
 
@@ -104,15 +111,16 @@ async def _build_snapshot(
     # For the dashboard MVP this is sufficient; the full t-SNE pipeline (Sprint 9)
     # will replace these with computed coordinates from Qdrant vectors.
     _CLUSTER_POSITIONS: dict[str, tuple[float, float]] = {
-        "reliability":      (-0.6,  0.5),
-        "innovation":       ( 0.7,  0.6),
-        "pricing_value":    (-0.5, -0.6),
-        "market_leadership":( 0.6, -0.4),
-        "compliance":       (-0.8, -0.1),
-        "support_quality":  ( 0.2,  0.8),
+        "reliability": (-0.6, 0.5),
+        "innovation": (0.7, 0.6),
+        "pricing_value": (-0.5, -0.6),
+        "market_leadership": (0.6, -0.4),
+        "compliance": (-0.8, -0.1),
+        "support_quality": (0.2, 0.8),
     }
 
-    from datetime import datetime, timezone
+    from datetime import datetime
+
     points = []
     for s in scores:
         x, y = _CLUSTER_POSITIONS.get(s.intent_cluster_slug, (0.0, 0.0))
@@ -133,13 +141,14 @@ async def _build_snapshot(
         brand_id=str(brand_id),
         brand_name=brand.name,
         points=points,
-        generated_at=datetime.now(tz=timezone.utc).isoformat(),
+        generated_at=datetime.now(tz=UTC).isoformat(),
     )
 
 
 # ---------------------------------------------------------------------------
 # GET /api/v1/brands/{brand_id}/vector-map
 # ---------------------------------------------------------------------------
+
 
 @router.get("/{brand_id}/vector-map", response_model=VectorMapSnapshot)
 async def get_vector_map(
@@ -175,6 +184,7 @@ async def get_vector_map(
 # ---------------------------------------------------------------------------
 # GET /api/v1/brands/{brand_id}/vector-map/stream  (SSE)
 # ---------------------------------------------------------------------------
+
 
 @router.get("/{brand_id}/vector-map/stream")
 async def stream_vector_map(

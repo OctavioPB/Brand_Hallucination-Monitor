@@ -8,17 +8,14 @@ The tests mock the get_org_context dependency so they don't need Redis
 or JWT infrastructure. This is the correct pattern for testing RLS:
 inject a known OrgContext and verify the query filter works.
 """
+
 from __future__ import annotations
 
 import uuid
-from typing import AsyncGenerator
-from unittest.mock import AsyncMock, patch
+from collections.abc import AsyncGenerator
 
-import pytest
 import pytest_asyncio
-from httpx import AsyncClient, ASGITransport
-from sqlalchemy import event
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from httpx import ASGITransport, AsyncClient
 
 # ---------------------------------------------------------------------------
 # SQLite compatibility: teach the SQLite DDL compiler to handle
@@ -26,26 +23,25 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 # These patches are test-only and are applied once at module import time.
 # ---------------------------------------------------------------------------
 from sqlalchemy.dialects.sqlite.base import SQLiteTypeCompiler  # type: ignore[attr-defined]
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 SQLiteTypeCompiler.visit_JSONB = SQLiteTypeCompiler.visit_JSON  # type: ignore[attr-defined]
 SQLiteTypeCompiler.visit_UUID = lambda self, type_, **kw: "VARCHAR(36)"  # type: ignore[attr-defined]
 SQLiteTypeCompiler.visit_ARRAY = lambda self, type_, **kw: "TEXT"  # type: ignore[attr-defined]
 
+# Import all ORM models so metadata is complete before create_all
+import apps.api.models.db  # noqa: F401
 from apps.api.auth.context import OrgContext, get_org_context
 from apps.api.database import Base, get_db
 from apps.api.models.brand import BrandORM
-from apps.api.models.probe_result import ProbeResultORM
-from apps.api.models.sps_score import SPSScoreORM
 from apps.api.models.db import AlertORM
-
-# Import all ORM models so metadata is complete before create_all
-import apps.api.models.db  # noqa: F401
 
 _SQLITE_URL = "sqlite+aiosqlite:///:memory:"
 
 # ---------------------------------------------------------------------------
 # Fixtures
 # ---------------------------------------------------------------------------
+
 
 @pytest_asyncio.fixture(scope="function")
 async def db_engine():
@@ -80,6 +76,7 @@ async def client(db_engine) -> AsyncGenerator[AsyncClient, None]:
                 raise
 
     from apps.api.main import app
+
     app.dependency_overrides[get_db] = override_get_db
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
@@ -95,12 +92,14 @@ def _org_ctx(org_id: str, role: str = "admin") -> OrgContext:
 def _override_auth(client, org_id: str, role: str = "admin"):
     """Override get_org_context for the next request."""
     from apps.api.main import app
+
     app.dependency_overrides[get_org_context] = lambda: _org_ctx(org_id, role)
 
 
 # ---------------------------------------------------------------------------
 # Seed helpers
 # ---------------------------------------------------------------------------
+
 
 async def _create_brand(db: AsyncSession, org_id: str, name: str, slug: str) -> BrandORM:
     brand = BrandORM(
@@ -120,12 +119,13 @@ async def _create_brand(db: AsyncSession, org_id: str, name: str, slug: str) -> 
 # Tests: Brand endpoints
 # ---------------------------------------------------------------------------
 
+
 class TestBrandIsolation:
     async def test_list_brands_returns_only_own_org(
         self, client: AsyncClient, db_session: AsyncSession
     ) -> None:
         """GET /brands returns only brands belonging to the caller's organization."""
-        brand_a = await _create_brand(db_session, "org-a", "BrandA", "brand-a")
+        await _create_brand(db_session, "org-a", "BrandA", "brand-a")
         await _create_brand(db_session, "org-b", "BrandB", "brand-b")
 
         _override_auth(client, "org-a")
@@ -166,7 +166,12 @@ class TestBrandIsolation:
         _override_auth(client, "org-a")
         resp = await client.put(
             f"/api/v1/brands/{brand_b.id}/manifest",
-            json={"true_attributes": [], "false_attributes": [], "competitor_list": [], "regulatory_claims_to_avoid": []},
+            json={
+                "true_attributes": [],
+                "false_attributes": [],
+                "competitor_list": [],
+                "regulatory_claims_to_avoid": [],
+            },
         )
         assert resp.status_code == 404
 
@@ -192,6 +197,7 @@ class TestBrandIsolation:
 # ---------------------------------------------------------------------------
 # Tests: Alert endpoints
 # ---------------------------------------------------------------------------
+
 
 class TestAlertIsolation:
     async def _seed_alert(self, db: AsyncSession, org_id: str) -> AlertORM:
@@ -236,6 +242,7 @@ class TestAlertIsolation:
 # Tests: Competitor endpoints
 # ---------------------------------------------------------------------------
 
+
 class TestCompetitorIsolation:
     async def test_list_competitors_blocked_for_other_org(
         self, client: AsyncClient, db_session: AsyncSession
@@ -262,6 +269,7 @@ class TestCompetitorIsolation:
 # ---------------------------------------------------------------------------
 # Tests: Error envelope shape
 # ---------------------------------------------------------------------------
+
 
 class TestErrorEnvelope:
     async def test_404_has_error_envelope(
@@ -291,6 +299,7 @@ class TestErrorEnvelope:
 # ---------------------------------------------------------------------------
 # Tests: Role enforcement
 # ---------------------------------------------------------------------------
+
 
 class TestRoleEnforcement:
     async def test_viewer_cannot_create_api_key(

@@ -1,4 +1,5 @@
 """Alert rules CRUD — customer-defined SPS threshold and competitor rank rules."""
+
 from __future__ import annotations
 
 import uuid
@@ -24,15 +25,22 @@ DbDep = Annotated[AsyncSession, Depends(get_db)]
 
 _VALID_RULE_TYPES = frozenset({"sps_threshold", "competitor_rank"})
 _VALID_SEVERITIES = frozenset({"LOW", "MEDIUM", "HIGH", "CRITICAL"})
-_VALID_CLUSTERS = frozenset({
-    "reliability", "innovation", "pricing_value",
-    "market_leadership", "compliance", "support_quality",
-})
+_VALID_CLUSTERS = frozenset(
+    {
+        "reliability",
+        "innovation",
+        "pricing_value",
+        "market_leadership",
+        "compliance",
+        "support_quality",
+    }
+)
 
 
 # ---------------------------------------------------------------------------
 # Pydantic schemas
 # ---------------------------------------------------------------------------
+
 
 class AlertRuleCreate(BaseModel):
     brand_id: uuid.UUID
@@ -66,16 +74,14 @@ class AlertRuleCreate(BaseModel):
 
     def validate_for_type(self) -> None:
         """Cross-field validation — call after creation."""
-        if self.rule_type == "sps_threshold":
-            if self.cluster_slug is None or self.threshold is None:
-                raise ValueError(
-                    "sps_threshold rules require both cluster_slug and threshold"
-                )
-        if self.rule_type == "competitor_rank":
-            if self.competitor_name is None or self.cluster_slug is None:
-                raise ValueError(
-                    "competitor_rank rules require both competitor_name and cluster_slug"
-                )
+        if self.rule_type == "sps_threshold" and (
+            self.cluster_slug is None or self.threshold is None
+        ):
+            raise ValueError("sps_threshold rules require both cluster_slug and threshold")
+        if self.rule_type == "competitor_rank" and (
+            self.competitor_name is None or self.cluster_slug is None
+        ):
+            raise ValueError("competitor_rank rules require both competitor_name and cluster_slug")
 
 
 class AlertRuleUpdate(BaseModel):
@@ -129,6 +135,7 @@ def _to_response(r: AlertRuleORM) -> AlertRuleResponse:
 # GET /api/v1/alert-rules
 # ---------------------------------------------------------------------------
 
+
 @router.get("", response_model=list[AlertRuleResponse])
 async def list_alert_rules(
     org_ctx: OrgContextDep,
@@ -153,6 +160,7 @@ async def list_alert_rules(
 # ---------------------------------------------------------------------------
 # POST /api/v1/alert-rules
 # ---------------------------------------------------------------------------
+
 
 @router.post("", response_model=AlertRuleResponse, status_code=status.HTTP_201_CREATED)
 async def create_alert_rule(
@@ -195,6 +203,7 @@ async def create_alert_rule(
 # PUT /api/v1/alert-rules/{rule_id}
 # ---------------------------------------------------------------------------
 
+
 @router.put("/{rule_id}", response_model=AlertRuleResponse)
 async def update_alert_rule(
     rule_id: uuid.UUID,
@@ -232,6 +241,7 @@ async def update_alert_rule(
 # DELETE /api/v1/alert-rules/{rule_id}
 # ---------------------------------------------------------------------------
 
+
 @router.delete("/{rule_id}")
 async def delete_alert_rule(
     rule_id: uuid.UUID,
@@ -257,6 +267,7 @@ async def delete_alert_rule(
 # ---------------------------------------------------------------------------
 # POST /api/v1/alert-rules/evaluate — manual trigger
 # ---------------------------------------------------------------------------
+
 
 @router.post("/evaluate", status_code=status.HTTP_200_OK)
 async def evaluate_rules(

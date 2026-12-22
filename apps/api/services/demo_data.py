@@ -1,4 +1,5 @@
 """Sample answers for the public demo brand. Fictional: no AI model produced them."""
+
 from __future__ import annotations
 
 import uuid
@@ -12,20 +13,23 @@ from apps.api.models.probe_result import ProbeResultORM
 from ml.hallucination.claims import verify_answer
 from ml.hallucination.prompts import ProbePrompt, build_prompts
 
-DEMO_MANIFEST = BrandManifest.model_validate({
-    "true_attributes": ["SOC2-certified", "cloud-native"],
-    "false_attributes": ["open-source", "free"],
-    "competitor_list": ["Acme Rival Inc.", "FastStart SaaS"],
-    "regulatory_claims_to_avoid": ["HIPAA-compliant", "FDA-cleared"],
-    "category": "workflow automation software",
-    "facts": [
-        {"statement": "founded in 2015", "topic": "reliability"},
-        {
-            "statement": "headquartered in Austin", "valid_until": "2026-03-31",
-            "severity": "MEDIUM",
-        },
-    ],
-})
+DEMO_MANIFEST = BrandManifest.model_validate(
+    {
+        "true_attributes": ["SOC2-certified", "cloud-native"],
+        "false_attributes": ["open-source", "free"],
+        "competitor_list": ["Acme Rival Inc.", "FastStart SaaS"],
+        "regulatory_claims_to_avoid": ["HIPAA-compliant", "FDA-cleared"],
+        "category": "workflow automation software",
+        "facts": [
+            {"statement": "founded in 2015", "topic": "reliability"},
+            {
+                "statement": "headquartered in Austin",
+                "valid_until": "2026-03-31",
+                "severity": "MEDIUM",
+            },
+        ],
+    }
+)
 _MODELS = ("gpt-6-luna", "gemini-3.8-flash", "claude-haiku-5-5")
 _OK = {
     "overview": "AcmeCorp is a cloud-native platform for workflow automation.",
@@ -68,37 +72,64 @@ def demo_rows(brand: BrandORM) -> list[Any]:
                 for repeat in range(_REPEATS):
                     text = _answer(prompt, model, repeat, at >= corrected_at)
                     findings = verify_answer(
-                        text, subject=prompt.subject, facts=prompt.facts,
+                        text,
+                        subject=prompt.subject,
+                        facts=prompt.facts,
                         competitors=prompt.competitors,
                     ).findings
                     errors = 0 if prompt.is_control else sum(f.is_error for f in findings)
                     probe = ProbeResultORM(
-                        id=uuid.uuid4(), brand_id=brand.id, organization_id=brand.organization_id,
-                        model_name=model, probe_prompt=prompt.text, llm_response=text,
-                        tokens_input=40, tokens_output=60, cost_usd=Decimal("0.0002"),
-                        latency_ms=900, hallucinations_detected=errors, dag_run_id="demo",
-                        scan_job_id=scan_id, prompt_key=prompt.key, mode="api",
-                        language=prompt.language, is_control=prompt.is_control, citations=[],
-                        verified_by="demo", probed_at=at,
+                        id=uuid.uuid4(),
+                        brand_id=brand.id,
+                        organization_id=brand.organization_id,
+                        model_name=model,
+                        probe_prompt=prompt.text,
+                        llm_response=text,
+                        tokens_input=40,
+                        tokens_output=60,
+                        cost_usd=Decimal("0.0002"),
+                        latency_ms=900,
+                        hallucinations_detected=errors,
+                        dag_run_id="demo",
+                        scan_job_id=scan_id,
+                        prompt_key=prompt.key,
+                        mode="api",
+                        language=prompt.language,
+                        is_control=prompt.is_control,
+                        citations=[],
+                        verified_by="demo",
+                        probed_at=at,
                     )
                     rows.append(probe)
                     rows += [
                         ClaimFindingORM(
-                            id=uuid.uuid4(), organization_id=brand.organization_id,
-                            brand_id=brand.id, probe_result_id=probe.id, claim=f.claim,
-                            quote=f.quote, topic=f.topic or prompt.topic,
-                            stance=-1 if f.is_error else 1, verdict=f.verdict,
-                            severity=f.severity, fact_id=f.fact_id,
-                            fact_statement=f.fact_statement, confused_with=f.confused_with,
+                            id=uuid.uuid4(),
+                            organization_id=brand.organization_id,
+                            brand_id=brand.id,
+                            probe_result_id=probe.id,
+                            claim=f.claim,
+                            quote=f.quote,
+                            topic=f.topic or prompt.topic,
+                            stance=-1 if f.is_error else 1,
+                            verdict=f.verdict,
+                            severity=f.severity,
+                            fact_id=f.fact_id,
+                            fact_statement=f.fact_statement,
+                            confused_with=f.confused_with,
                             created_at=at,
                         )
                         for f in findings
                     ]
     hipaa = next(f for f in DEMO_MANIFEST.all_facts() if f.statement == "HIPAA-compliant")
-    rows.append(CorrectionORM(
-        organization_id=brand.organization_id, brand_id=brand.id, fact_id=hipaa.id,
-        fact_statement=hipaa.statement, applied_at=corrected_at,
-        description="Compliance page now states that AcmeCorp is not HIPAA-compliant.",
-        url="https://example.com/compliance",
-    ))
+    rows.append(
+        CorrectionORM(
+            organization_id=brand.organization_id,
+            brand_id=brand.id,
+            fact_id=hipaa.id,
+            fact_statement=hipaa.statement,
+            applied_at=corrected_at,
+            description="Compliance page now states that AcmeCorp is not HIPAA-compliant.",
+            url="https://example.com/compliance",
+        )
+    )
     return rows

@@ -2,6 +2,7 @@
 
 Uses a synchronous session because it runs inside a Celery task.
 """
+
 from __future__ import annotations
 
 import uuid
@@ -12,6 +13,9 @@ from decimal import Decimal
 from typing import Any
 
 import structlog
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
 from apps.api.config import Settings
 from apps.api.models.accuracy import ClaimFindingORM, CustomPromptORM
 from apps.api.models.brand import BrandManifest, BrandORM
@@ -23,8 +27,6 @@ from ml.hallucination.claims import Finding
 from ml.hallucination.prober import BrandProber, ProbeAnswer, plan_tasks
 from ml.hallucination.prompts import build_prompts
 from ml.llm.client import LLMClient
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session
 
 logger = structlog.get_logger(__name__)
 
@@ -198,8 +200,9 @@ def run_probe_scan(
     )
     done = Counter(
         session.execute(
-            select(ProbeResultORM.prompt_key, ProbeResultORM.model_name, ProbeResultORM.mode)
-            .where(ProbeResultORM.scan_job_id == scan_id)
+            select(ProbeResultORM.prompt_key, ProbeResultORM.model_name, ProbeResultORM.mode).where(
+                ProbeResultORM.scan_job_id == scan_id
+            )
         ).tuples()
     )
     tasks = []
@@ -233,19 +236,19 @@ def run_probe_scan(
         raise RuntimeError("Every question failed; check the API keys and the provider status")
 
     for model, amount in cost.items():
-        session.add(EmbeddingCostORM(
-            dag_run_id=f"scan:{scan_id}",
-            model=model,
-            job_type="llm_probe",
-            cost_usd=amount,
-            org_id=brand.organization_id,
-        ))
+        session.add(
+            EmbeddingCostORM(
+                dag_run_id=f"scan:{scan_id}",
+                model=model,
+                job_type="llm_probe",
+                cost_usd=amount,
+                org_id=brand.organization_id,
+            )
+        )
 
     alerts = _error_alerts(session, brand, errors, asked)
     since = datetime.now(tz=UTC) - _DRIFT_HISTORY
-    history = group_answers(
-        session.execute(answers_query(brand.organization_id, brand.id, since))
-    )
+    history = group_answers(session.execute(answers_query(brand.organization_id, brand.id, since)))
     for d in drifted_models(history, scan_id):
         cause = (
             "control questions got worse too, so the model itself probably changed"
@@ -253,7 +256,10 @@ def run_probe_scan(
             else "control questions did not, so the change is specific to this brand"
         )
         alert = _alert(
-            session, brand, "MEDIUM" if d["model_wide"] else "HIGH", "accuracy_drift",
+            session,
+            brand,
+            "MEDIUM" if d["model_wide"] else "HIGH",
+            "accuracy_drift",
             f"More wrong answers from {d['model']}",
             f"{d['wrong']} of {d['answers']} in the last scan; {cause}.",
         )

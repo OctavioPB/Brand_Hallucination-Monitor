@@ -1,12 +1,10 @@
 """Unit tests: producers with mocked Kafka client."""
-import pytest
+
 from unittest.mock import MagicMock, patch
 
-from apps.workers.kafka.schemas import BrandMentionEvent, SourceType
-from apps.workers.producers.base import ProducerConfig
+from apps.workers.kafka.schemas import BrandMentionEvent, ReviewPlatform, SourceType
+from apps.workers.producers.review import ReviewFeedConfig, ReviewProducer, ReviewProducerConfig
 from apps.workers.producers.rss import RssProducer, RssProducerConfig
-from apps.workers.producers.review import ReviewProducer, ReviewProducerConfig, ReviewFeedConfig
-from apps.workers.kafka.schemas import ReviewPlatform
 
 
 class FakeProducerClient:

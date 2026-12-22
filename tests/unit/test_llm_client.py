@@ -1,4 +1,5 @@
 """Request and response shapes of each provider, with the network mocked."""
+
 from __future__ import annotations
 
 import json
@@ -10,6 +11,7 @@ from unittest.mock import MagicMock, patch
 import httpx
 import pytest
 import respx
+
 from ml.llm.client import Citation, LLMClient, LLMError, cost_of, current_model
 
 _OPENAI = "https://api.openai.com/v1/responses"
@@ -27,13 +29,19 @@ def _openai_body(**extra: Any) -> dict[str, Any]:
         "model": "gpt-6-luna-x",
         "output": [
             {"type": "web_search_call"},
-            {"type": "message", "content": [{
-                "type": "output_text", "text": "Acme is fine.",
-                "annotations": [
-                    {"type": "url_citation", "url": "https://a.example", "title": "A"},
-                    {"type": "url_citation", "url": "https://a.example", "title": "A"},
+            {
+                "type": "message",
+                "content": [
+                    {
+                        "type": "output_text",
+                        "text": "Acme is fine.",
+                        "annotations": [
+                            {"type": "url_citation", "url": "https://a.example", "title": "A"},
+                            {"type": "url_citation", "url": "https://a.example", "title": "A"},
+                        ],
+                    }
                 ],
-            }]},
+            },
         ],
         "usage": {"input_tokens": 1000, "output_tokens": 2000},
         **extra,
@@ -84,20 +92,28 @@ def test_retries_transient_errors_only(client: LLMClient) -> None:
 
 @respx.mock
 def test_gemini(client: LLMClient) -> None:
-    route = respx.post(_GEMINI).respond(json={
-        "candidates": [{
-            "finishReason": "STOP",
-            "content": {"parts": [{"text": "thinking", "thought": True}, {"text": "Answer"}]},
-            "groundingMetadata": {
-                "webSearchQueries": ["q1", "q2"],
-                "groundingChunks": [{"web": {"uri": "https://b.example", "title": "B"}}],
+    route = respx.post(_GEMINI).respond(
+        json={
+            "candidates": [
+                {
+                    "finishReason": "STOP",
+                    "content": {
+                        "parts": [{"text": "thinking", "thought": True}, {"text": "Answer"}]
+                    },
+                    "groundingMetadata": {
+                        "webSearchQueries": ["q1", "q2"],
+                        "groundingChunks": [{"web": {"uri": "https://b.example", "title": "B"}}],
+                    },
+                }
+            ],
+            "usageMetadata": {
+                "promptTokenCount": 10,
+                "candidatesTokenCount": 20,
+                "thoughtsTokenCount": 5,
             },
-        }],
-        "usageMetadata": {
-            "promptTokenCount": 10, "candidatesTokenCount": 20, "thoughtsTokenCount": 5,
-        },
-        "modelVersion": "gemini-3.8-flash-001",
-    })
+            "modelVersion": "gemini-3.8-flash-001",
+        }
+    )
     result = client.complete("gemini-3.8-flash", "Hi", search=True)
     assert route.calls[0].request.headers["x-goog-api-key"] == "g"
     assert "key=" not in str(route.calls[0].request.url)
@@ -126,7 +142,8 @@ def _claude_reply(stop: str, text: str) -> NS:
 def test_claude_continues_paused_turns(client: LLMClient) -> None:
     sdk = MagicMock()
     sdk.messages.create.side_effect = [
-        _claude_reply("pause_turn", "One. "), _claude_reply("end_turn", "Two.")
+        _claude_reply("pause_turn", "One. "),
+        _claude_reply("end_turn", "Two."),
     ]
     with patch("anthropic.Anthropic", return_value=sdk):
         result = client.complete("claude-haiku-5-5", "Hi", search=True)

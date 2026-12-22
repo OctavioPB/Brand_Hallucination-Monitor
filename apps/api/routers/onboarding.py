@@ -1,10 +1,9 @@
 """Onboarding API — self-serve signup, brand wizard, demo seed, NPS, feature flags."""
+
 from __future__ import annotations
 
-import hashlib
 import re
-import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated
 
 import structlog
@@ -50,6 +49,7 @@ DbDep = Annotated[AsyncSession, Depends(get_db)]
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 def _slugify(name: str) -> str:
     slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
     return slug[:64] or "org"
@@ -58,6 +58,7 @@ def _slugify(name: str) -> str:
 # ---------------------------------------------------------------------------
 # Pydantic schemas
 # ---------------------------------------------------------------------------
+
 
 class SignupRequest(BaseModel):
     email: EmailStr
@@ -111,6 +112,7 @@ class FeatureFlagResponse(BaseModel):
 # POST /api/v1/onboarding/signup — unauthenticated, public
 # ---------------------------------------------------------------------------
 
+
 @router.post(
     "/signup",
     response_model=SignupResponse,
@@ -135,9 +137,7 @@ async def signup(
     slug = slug_base
     counter = 0
     while True:
-        clash = await db.execute(
-            select(OrganizationORM).where(OrganizationORM.slug == slug)
-        )
+        clash = await db.execute(select(OrganizationORM).where(OrganizationORM.slug == slug))
         if clash.scalar_one_or_none() is None:
             break
         counter += 1
@@ -187,6 +187,7 @@ async def signup(
 # GET /api/v1/onboarding/state
 # ---------------------------------------------------------------------------
 
+
 @router.get("/state", response_model=OnboardingStateResponse)
 async def get_onboarding_state(org_ctx: OrgContextDep, db: DbDep) -> OnboardingStateResponse:
     result = await db.execute(
@@ -212,7 +213,10 @@ async def get_onboarding_state(org_ctx: OrgContextDep, db: DbDep) -> OnboardingS
 # POST /api/v1/onboarding/brand-wizard — step 2: create brand
 # ---------------------------------------------------------------------------
 
-@router.post("/brand-wizard", response_model=BrandWizardResponse, status_code=status.HTTP_201_CREATED)
+
+@router.post(
+    "/brand-wizard", response_model=BrandWizardResponse, status_code=status.HTTP_201_CREATED
+)
 async def brand_wizard(
     payload: BrandWizardRequest,
     org_ctx: OrgContextDep,
@@ -221,9 +225,7 @@ async def brand_wizard(
 ) -> BrandWizardResponse:
     """Step 2 of onboarding: create the brand + trigger first scan."""
     # Check slug uniqueness
-    clash = await db.execute(
-        select(BrandORM).where(BrandORM.slug == payload.brand_slug)
-    )
+    clash = await db.execute(select(BrandORM).where(BrandORM.slug == payload.brand_slug))
     if clash.scalar_one_or_none():
         raise HTTPException(status_code=400, detail="Brand slug already taken.")
 
@@ -282,6 +284,7 @@ async def brand_wizard(
 # POST /api/v1/onboarding/tour-complete — mark product tour done
 # ---------------------------------------------------------------------------
 
+
 @router.post("/tour-complete")
 async def tour_complete(org_ctx: OrgContextDep, db: DbDep) -> Response:
     result = await db.execute(
@@ -304,14 +307,14 @@ async def tour_complete(org_ctx: OrgContextDep, db: DbDep) -> Response:
 
 _DEMO_ORG_ID = "demo"
 
+
 @router.post("/demo/seed", status_code=status.HTTP_201_CREATED)
 async def seed_demo_data(db: DbDep, force: bool = False) -> dict[str, str]:
     """Idempotent: seed a fictional 'AcmeCorp' brand for unauthenticated evaluation.
 
     Pass ?force=true to wipe and re-seed (useful in dev to refresh demo data).
     """
-    from datetime import datetime, timedelta, timezone
-    from decimal import Decimal
+    from datetime import datetime, timedelta
 
     existing_result = await db.execute(
         select(OrganizationORM).where(OrganizationORM.slug == _DEMO_ORG_ID)
@@ -324,17 +327,24 @@ async def seed_demo_data(db: DbDep, force: bool = False) -> dict[str, str]:
     if existing_org and force:
         # Wipe all demo data before re-seeding
         from sqlalchemy import delete
-        await db.execute(delete(SPSScoreORM).where(
-            SPSScoreORM.brand_id.in_(
-                select(BrandORM.id).where(BrandORM.organization_id == _DEMO_ORG_ID)
+
+        await db.execute(
+            delete(SPSScoreORM).where(
+                SPSScoreORM.brand_id.in_(
+                    select(BrandORM.id).where(BrandORM.organization_id == _DEMO_ORG_ID)
+                )
             )
-        ))
+        )
         incidents = select(IncidentORM.id).where(IncidentORM.organization_id == _DEMO_ORG_ID)
         await db.execute(
             delete(IncidentEventORM).where(IncidentEventORM.incident_id.in_(incidents))
         )
         for table in (
-            IncidentORM, ClaimFindingORM, CorrectionORM, CustomPromptORM, SourceCheckORM,
+            IncidentORM,
+            ClaimFindingORM,
+            CorrectionORM,
+            CustomPromptORM,
+            SourceCheckORM,
             ProbeResultORM,
         ):
             await db.execute(delete(table).where(table.organization_id == _DEMO_ORG_ID))
@@ -362,29 +372,31 @@ async def seed_demo_data(db: DbDep, force: bool = False) -> dict[str, str]:
     db.add(demo_brand)
     await db.flush()  # get demo_brand.id
 
-    now = datetime.now(tz=timezone.utc)
+    now = datetime.now(tz=UTC)
 
     # SPS scores — two weeks of data for 6 intent clusters
     _CLUSTERS = [
-        ("reliability",       0.82),
-        ("innovation",        0.74),
-        ("pricing_value",     0.61),
+        ("reliability", 0.82),
+        ("innovation", 0.74),
+        ("pricing_value", 0.61),
         ("market_leadership", 0.78),
-        ("compliance",        0.91),
-        ("support_quality",   0.69),
+        ("compliance", 0.91),
+        ("support_quality", 0.69),
     ]
     for week_offset in range(2):
         calc_at = now - timedelta(days=7 * week_offset)
         for cluster_slug, base_score in _CLUSTERS:
             drift = 0.03 * week_offset
-            db.add(SPSScoreORM(
-                brand_id=demo_brand.id,
-                intent_cluster_slug=cluster_slug,
-                score=round(base_score - drift, 4),
-                model_version="text-embedding-3-small",
-                dag_run_id=f"demo-run-wk{week_offset}",
-                calculated_at=calc_at,
-            ))
+            db.add(
+                SPSScoreORM(
+                    brand_id=demo_brand.id,
+                    intent_cluster_slug=cluster_slug,
+                    score=round(base_score - drift, 4),
+                    model_version="text-embedding-3-small",
+                    dag_run_id=f"demo-run-wk{week_offset}",
+                    calculated_at=calc_at,
+                )
+            )
 
     rows = demo_rows(demo_brand)
     # Answers first: claims reference them and there is no ORM relationship to order by.
@@ -394,25 +406,36 @@ async def seed_demo_data(db: DbDep, force: bool = False) -> dict[str, str]:
 
     # Alerts — three active alerts of varying severity
     _ALERTS = [
-        ("HIGH", "contradicted_fact",
-         "Wrong answer on “free”: gpt-6-luna 2 times in 24 answers. "
-         "Example: AcmeCorp is free for small teams."),
-        ("HIGH", "identity_confusion",
-         "Confused with FastStart SaaS: gemini-3.8-flash 1 times in 24 answers. "
-         "Example: AcmeCorp is part of FastStart SaaS."),
-        ("MEDIUM", "outdated_fact",
-         "Outdated: “headquartered in Austin”: claude-haiku-5-5 2 times in 24 answers. "
-         "Example: AcmeCorp is headquartered in Austin."),
+        (
+            "HIGH",
+            "contradicted_fact",
+            "Wrong answer on “free”: gpt-6-luna 2 times in 24 answers. "
+            "Example: AcmeCorp is free for small teams.",
+        ),
+        (
+            "HIGH",
+            "identity_confusion",
+            "Confused with FastStart SaaS: gemini-3.8-flash 1 times in 24 answers. "
+            "Example: AcmeCorp is part of FastStart SaaS.",
+        ),
+        (
+            "MEDIUM",
+            "outdated_fact",
+            "Outdated: “headquartered in Austin”: claude-haiku-5-5 2 times in 24 answers. "
+            "Example: AcmeCorp is headquartered in Austin.",
+        ),
     ]
     for severity, alert_type, message in _ALERTS:
-        db.add(AlertORM(
-            organization_id=_DEMO_ORG_ID,
-            brand_id=demo_brand.id,
-            severity=severity,
-            alert_type=alert_type,
-            message=message,
-            acknowledged=False,
-        ))
+        db.add(
+            AlertORM(
+                organization_id=_DEMO_ORG_ID,
+                brand_id=demo_brand.id,
+                severity=severity,
+                alert_type=alert_type,
+                message=message,
+                acknowledged=False,
+            )
+        )
 
     await db.commit()
     logger.info("Demo data seeded", org_id=_DEMO_ORG_ID)
@@ -423,15 +446,16 @@ async def seed_demo_data(db: DbDep, force: bool = False) -> dict[str, str]:
 # GET /api/v1/onboarding/demo/access — issue a fresh demo API key (no auth)
 # ---------------------------------------------------------------------------
 
+
 @router.get("/demo/access")
 async def demo_access(db: DbDep) -> dict[str, str]:
     """Return a fresh API key for the demo org. Public — local dev only."""
-    existing = await db.execute(
-        select(OrganizationORM).where(OrganizationORM.slug == _DEMO_ORG_ID)
-    )
+    existing = await db.execute(select(OrganizationORM).where(OrganizationORM.slug == _DEMO_ORG_ID))
     if not existing.scalar_one_or_none():
         raise HTTPException(status_code=404, detail="Demo not seeded. POST /demo/seed first.")
-    _, raw_key = await create_api_key(db, organization_id=_DEMO_ORG_ID, name="demo-session", role="admin")
+    _, raw_key = await create_api_key(
+        db, organization_id=_DEMO_ORG_ID, name="demo-session", role="admin"
+    )
     await db.commit()
     return {"api_key": raw_key, "org_id": _DEMO_ORG_ID}
 
@@ -439,6 +463,7 @@ async def demo_access(db: DbDep) -> dict[str, str]:
 # ---------------------------------------------------------------------------
 # POST /api/v1/onboarding/nps — submit NPS score
 # ---------------------------------------------------------------------------
+
 
 @router.post("/nps")
 async def submit_nps(
@@ -462,6 +487,7 @@ async def submit_nps(
 # GET /api/v1/onboarding/flags — feature flags for the caller's org
 # ---------------------------------------------------------------------------
 
+
 @router.get("/flags", response_model=list[FeatureFlagResponse])
 async def get_feature_flags(org_ctx: OrgContextDep, db: DbDep) -> list[FeatureFlagResponse]:
     """Return effective flags: org-level overrides take precedence over global defaults."""
@@ -475,13 +501,9 @@ async def get_feature_flags(org_ctx: OrgContextDep, db: DbDep) -> list[FeatureFl
 
     # Org-level overrides
     org_result = await db.execute(
-        select(FeatureFlagORM).where(
-            FeatureFlagORM.organization_id == org_ctx.organization_id
-        )
+        select(FeatureFlagORM).where(FeatureFlagORM.organization_id == org_ctx.organization_id)
     )
-    org_overrides: dict[str, FeatureFlagORM] = {
-        f.flag_key: f for f in org_result.scalars().all()
-    }
+    org_overrides: dict[str, FeatureFlagORM] = {f.flag_key: f for f in org_result.scalars().all()}
 
     merged = {**globals_by_key, **org_overrides}
     return [

@@ -4,10 +4,10 @@ The Kafka producer is mocked — these tests verify the API contract
 (request validation, response shape, error handling) without requiring
 a live Redpanda instance.
 """
-import pytest
+
 from unittest.mock import patch
 
-from apps.workers.kafka.schemas import SourceType
+import pytest
 
 
 class TestMentionCreateEndpoint:
@@ -70,7 +70,11 @@ class TestMentionCreateEndpoint:
         ):
             response = await client.post(
                 "/api/v1/mentions",
-                json={"brand_name": "AcmeCorp", "raw_text": "test mention", "source_type": "manual"},
+                json={
+                    "brand_name": "AcmeCorp",
+                    "raw_text": "test mention",
+                    "source_type": "manual",
+                },
             )
         assert response.status_code == 503
 

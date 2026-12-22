@@ -4,12 +4,13 @@ Usage:
     generator = ReportGenerator(db_session)
     report = await generator.generate_weekly(brand_id=..., organization_id=..., week_start=date.today())
 """
+
 from __future__ import annotations
 
 import io
 import uuid
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import structlog
@@ -52,6 +53,7 @@ _SPS_CRITICAL = 0.35
 # ---------------------------------------------------------------------------
 # Data structures
 # ---------------------------------------------------------------------------
+
 
 @dataclass
 class ClusterSPS:
@@ -113,6 +115,7 @@ class ReportContent:
 # Generator
 # ---------------------------------------------------------------------------
 
+
 class ReportGenerator:
     def __init__(self, db: AsyncSession) -> None:
         self._db = db
@@ -165,8 +168,8 @@ class ReportGenerator:
         week_start: date,
         week_end: date,
     ) -> ReportContent:
-        current_start = datetime(week_start.year, week_start.month, week_start.day, tzinfo=timezone.utc)
-        current_end = datetime(week_end.year, week_end.month, week_end.day, 23, 59, 59, tzinfo=timezone.utc)
+        current_start = datetime(week_start.year, week_start.month, week_start.day, tzinfo=UTC)
+        current_end = datetime(week_end.year, week_end.month, week_end.day, 23, 59, 59, tzinfo=UTC)
         previous_start = current_start - timedelta(days=7)
         previous_end = current_start - timedelta(seconds=1)
 
@@ -280,7 +283,7 @@ class ReportGenerator:
         try:
             from reportlab.lib import colors
             from reportlab.lib.pagesizes import A4
-            from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+            from reportlab.lib.styles import ParagraphStyle
             from reportlab.lib.units import cm
             from reportlab.platypus import (
                 HRFlowable,
@@ -304,7 +307,6 @@ class ReportGenerator:
             bottomMargin=2 * cm,
         )
 
-        styles = getSampleStyleSheet()
         brand_blue = colors.HexColor("#003366")
         gold = colors.HexColor("#C8982A")
 
@@ -340,7 +342,7 @@ class ReportGenerator:
         elements: list[object] = []
 
         # ---- Header ----
-        elements.append(Paragraph(f"hallucin8 · Brand Safety Report", h1))
+        elements.append(Paragraph("hallucin8 · Brand Safety Report", h1))
         elements.append(
             Paragraph(
                 f"{content.brand_name} · {content.week_start.strftime('%b %d')}–"
@@ -369,31 +371,35 @@ class ReportGenerator:
             table_data = [["Cluster", "This Week", "Last Week", "Delta", "Trend"]]
             for c in sorted(content.clusters, key=lambda x: x.slug):
                 delta_str = f"{c.delta:+.1%}"
-                row_color = None
-                if c.current_score < _SPS_CRITICAL:
-                    row_color = colors.HexColor("#FDEAEA")
-                elif c.current_score < _SPS_WARN:
-                    row_color = colors.HexColor("#FEF0E6")
-                table_data.append([
-                    c.slug.replace("_", " ").title(),
-                    f"{c.current_score:.1%}",
-                    f"{c.previous_score:.1%}",
-                    delta_str,
-                    c.trend.capitalize(),
-                ])
+                table_data.append(
+                    [
+                        c.slug.replace("_", " ").title(),
+                        f"{c.current_score:.1%}",
+                        f"{c.previous_score:.1%}",
+                        delta_str,
+                        c.trend.capitalize(),
+                    ]
+                )
             sps_table = Table(table_data, colWidths=[5 * cm, 2.5 * cm, 2.5 * cm, 2 * cm, 2.5 * cm])
             sps_table.setStyle(
-                TableStyle([
-                    ("BACKGROUND", (0, 0), (-1, 0), brand_blue),
-                    ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-                    ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-                    ("FONTSIZE", (0, 0), (-1, -1), 8),
-                    ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#E0EAF4")),
-                    ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F4F6F9")]),
-                    ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-                    ("TOPPADDING", (0, 0), (-1, -1), 5),
-                    ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
-                ])
+                TableStyle(
+                    [
+                        ("BACKGROUND", (0, 0), (-1, 0), brand_blue),
+                        ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                        ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                        ("FONTSIZE", (0, 0), (-1, -1), 8),
+                        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#E0EAF4")),
+                        (
+                            "ROWBACKGROUNDS",
+                            (0, 1),
+                            (-1, -1),
+                            [colors.white, colors.HexColor("#F4F6F9")],
+                        ),
+                        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                        ("TOPPADDING", (0, 0), (-1, -1), 5),
+                        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+                    ]
+                )
             )
             elements.append(sps_table)
         else:
@@ -426,7 +432,7 @@ class ReportGenerator:
         elements.append(HRFlowable(width="100%", thickness=0.5, color=colors.HexColor("#E0EAF4")))
         elements.append(
             Paragraph(
-                f"Generated {datetime.now(tz=timezone.utc).strftime('%Y-%m-%d %H:%M UTC')} · "
+                f"Generated {datetime.now(tz=UTC).strftime('%Y-%m-%d %H:%M UTC')} · "
                 "hallucin8 — SGE Semantic Dominance & Brand Hallucination Monitor",
                 muted,
             )

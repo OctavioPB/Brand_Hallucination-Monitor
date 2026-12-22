@@ -1,9 +1,11 @@
 """Report management endpoints + compliance JSONL export."""
+
 from __future__ import annotations
 
 import uuid
+from collections.abc import AsyncIterator
 from datetime import date
-from typing import Annotated, AsyncIterator
+from typing import Annotated
 
 import structlog
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response, status
@@ -13,7 +15,6 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from apps.api.auth.context import OrgContextDep
-from apps.api.config import get_settings
 from apps.api.database import get_db
 from apps.api.models.brand import BrandORM
 from apps.api.models.db import AlertORM
@@ -31,6 +32,7 @@ DbDep = Annotated[AsyncSession, Depends(get_db)]
 # ---------------------------------------------------------------------------
 # Pydantic schemas
 # ---------------------------------------------------------------------------
+
 
 class ReportSummary(BaseModel):
     """Lightweight list-view of a report — does not include content_json or pdf_bytes."""
@@ -58,6 +60,7 @@ class GenerateReportRequest(BaseModel):
 # Helpers
 # ---------------------------------------------------------------------------
 
+
 def _to_summary(r: ReportORM) -> ReportSummary:
     return ReportSummary(
         id=r.id,
@@ -71,9 +74,7 @@ def _to_summary(r: ReportORM) -> ReportSummary:
     )
 
 
-async def _get_brand_or_404(
-    brand_id: uuid.UUID, org_id: str, db: AsyncSession
-) -> BrandORM:
+async def _get_brand_or_404(brand_id: uuid.UUID, org_id: str, db: AsyncSession) -> BrandORM:
     result = await db.execute(
         select(BrandORM).where(
             BrandORM.id == brand_id,
@@ -89,6 +90,7 @@ async def _get_brand_or_404(
 # ---------------------------------------------------------------------------
 # GET /api/v1/reports
 # ---------------------------------------------------------------------------
+
 
 @router.get("", response_model=list[ReportSummary])
 async def list_reports(
@@ -120,6 +122,7 @@ async def list_reports(
 # GET /api/v1/reports/{report_id}
 # ---------------------------------------------------------------------------
 
+
 @router.get("/{report_id}", response_model=ReportDetail)
 async def get_report(
     report_id: uuid.UUID,
@@ -146,6 +149,7 @@ async def get_report(
 # ---------------------------------------------------------------------------
 # GET /api/v1/reports/{report_id}/download
 # ---------------------------------------------------------------------------
+
 
 @router.get("/{report_id}/download")
 async def download_report_pdf(
@@ -185,6 +189,7 @@ async def download_report_pdf(
 # POST /api/v1/reports/generate — on-demand report trigger
 # ---------------------------------------------------------------------------
 
+
 @router.post(
     "/generate",
     response_model=ReportSummary,
@@ -216,7 +221,8 @@ async def generate_report(
     report_id = placeholder.id
 
     async def _generate() -> None:
-        from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
+        from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
         from apps.api.config import get_settings as _get_settings
 
         s = _get_settings()
@@ -282,14 +288,19 @@ async def compliance_export(
         import json
 
         # ---- Brand manifest snapshot ----
-        yield json.dumps({
-            "type": "brand_manifest",
-            "brand_id": str(brand.id),
-            "brand_name": brand.name,
-            "organization_id": brand.organization_id,
-            "manifest": brand.manifest,
-            "exported_at": date.today().isoformat(),
-        }) + "\n"
+        yield (
+            json.dumps(
+                {
+                    "type": "brand_manifest",
+                    "brand_id": str(brand.id),
+                    "brand_name": brand.name,
+                    "organization_id": brand.organization_id,
+                    "manifest": brand.manifest,
+                    "exported_at": date.today().isoformat(),
+                }
+            )
+            + "\n"
+        )
 
         # ---- Probe results ----
         probes_result = await db.execute(
@@ -298,18 +309,23 @@ async def compliance_export(
             .order_by(ProbeResultORM.probed_at.asc())
         )
         for probe in probes_result.scalars().all():
-            yield json.dumps({
-                "type": "probe_result",
-                "id": str(probe.id),
-                "brand_id": str(probe.brand_id),
-                "model_name": probe.model_name,
-                "probe_prompt": probe.probe_prompt,
-                "llm_response": probe.llm_response,
-                "hallucinations_detected": probe.hallucinations_detected,
-                "cost_usd": float(probe.cost_usd),
-                "dag_run_id": probe.dag_run_id,
-                "probed_at": probe.probed_at.isoformat(),
-            }) + "\n"
+            yield (
+                json.dumps(
+                    {
+                        "type": "probe_result",
+                        "id": str(probe.id),
+                        "brand_id": str(probe.brand_id),
+                        "model_name": probe.model_name,
+                        "probe_prompt": probe.probe_prompt,
+                        "llm_response": probe.llm_response,
+                        "hallucinations_detected": probe.hallucinations_detected,
+                        "cost_usd": float(probe.cost_usd),
+                        "dag_run_id": probe.dag_run_id,
+                        "probed_at": probe.probed_at.isoformat(),
+                    }
+                )
+                + "\n"
+            )
 
         # ---- SPS scores ----
         sps_result = await db.execute(
@@ -318,17 +334,22 @@ async def compliance_export(
             .order_by(SPSScoreORM.calculated_at.asc())
         )
         for sps in sps_result.scalars().all():
-            yield json.dumps({
-                "type": "sps_score",
-                "id": str(sps.id),
-                "brand_id": str(sps.brand_id),
-                "competitor_id": str(sps.competitor_id) if sps.competitor_id else None,
-                "intent_cluster_slug": sps.intent_cluster_slug,
-                "score": sps.score,
-                "model_version": sps.model_version,
-                "dag_run_id": sps.dag_run_id,
-                "calculated_at": sps.calculated_at.isoformat(),
-            }) + "\n"
+            yield (
+                json.dumps(
+                    {
+                        "type": "sps_score",
+                        "id": str(sps.id),
+                        "brand_id": str(sps.brand_id),
+                        "competitor_id": str(sps.competitor_id) if sps.competitor_id else None,
+                        "intent_cluster_slug": sps.intent_cluster_slug,
+                        "score": sps.score,
+                        "model_version": sps.model_version,
+                        "dag_run_id": sps.dag_run_id,
+                        "calculated_at": sps.calculated_at.isoformat(),
+                    }
+                )
+                + "\n"
+            )
 
         # ---- Alerts ----
         alerts_result = await db.execute(
@@ -337,16 +358,21 @@ async def compliance_export(
             .order_by(AlertORM.created_at.asc())
         )
         for alert in alerts_result.scalars().all():
-            yield json.dumps({
-                "type": "alert",
-                "id": str(alert.id),
-                "brand_id": str(alert.brand_id),
-                "severity": alert.severity,
-                "alert_type": alert.alert_type,
-                "message": alert.message,
-                "acknowledged": alert.acknowledged,
-                "created_at": alert.created_at.isoformat(),
-            }) + "\n"
+            yield (
+                json.dumps(
+                    {
+                        "type": "alert",
+                        "id": str(alert.id),
+                        "brand_id": str(alert.brand_id),
+                        "severity": alert.severity,
+                        "alert_type": alert.alert_type,
+                        "message": alert.message,
+                        "acknowledged": alert.acknowledged,
+                        "created_at": alert.created_at.isoformat(),
+                    }
+                )
+                + "\n"
+            )
 
     logger.info(
         "Compliance export requested",

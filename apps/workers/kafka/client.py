@@ -6,26 +6,20 @@ Design notes:
 - Schema Registry is optional: if SR_URL is blank, we serialize as plain JSON bytes.
   This lets unit tests run without a live Redpanda instance.
 """
+
 from __future__ import annotations
 
 import json
-import logging
-from collections.abc import Callable
 from typing import Any
 
 import structlog
-from confluent_kafka import Consumer, KafkaError, KafkaException, Producer
+from confluent_kafka import Consumer, KafkaError, Producer
 from confluent_kafka.schema_registry import SchemaRegistryClient
-from confluent_kafka.schema_registry.avro import AvroDeserializer, AvroSerializer
 from confluent_kafka.serialization import (
-    MessageField,
     SerializationContext,
-    StringDeserializer,
-    StringSerializer,
 )
 
 from apps.api.config import get_settings
-from apps.workers.kafka.schemas import BrandMentionEvent
 
 logger = structlog.get_logger(__name__)
 settings = get_settings()
@@ -46,7 +40,9 @@ def get_schema_registry_client() -> SchemaRegistryClient | None:
         client.get_subjects()  # probe connectivity
         return client
     except Exception as exc:
-        logger.warning("Schema Registry unavailable — falling back to JSON serialization", error=str(exc))
+        logger.warning(
+            "Schema Registry unavailable — falling back to JSON serialization", error=str(exc)
+        )
         return None
 
 
@@ -59,7 +55,9 @@ def _json_serialize(obj: Any, ctx: SerializationContext | None = None) -> bytes:
     return json.dumps(obj).encode()
 
 
-def _json_deserialize(data: bytes | None, ctx: SerializationContext | None = None) -> dict[str, Any] | None:
+def _json_deserialize(
+    data: bytes | None, ctx: SerializationContext | None = None
+) -> dict[str, Any] | None:
     if data is None:
         return None
     return json.loads(data.decode())
@@ -141,7 +139,7 @@ def build_consumer(
         "bootstrap.servers": settings.kafka_bootstrap_servers,
         "group.id": group_id,
         "auto.offset.reset": "earliest",
-        "enable.auto.commit": False,   # manual commit for at-least-once semantics
+        "enable.auto.commit": False,  # manual commit for at-least-once semantics
         "max.poll.interval.ms": 300000,
         "session.timeout.ms": 30000,
     }

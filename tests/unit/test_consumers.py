@@ -1,4 +1,5 @@
 """Unit tests: consumers with mocked Kafka and Redis clients."""
+
 import json
 from unittest.mock import MagicMock, patch
 
@@ -9,7 +10,11 @@ from apps.workers.kafka.topics import Topics
 
 
 def _make_event(**kwargs) -> BrandMentionEvent:
-    defaults = dict(brand_name="AcmeCorp", raw_text="AcmeCorp test mention", source_type=SourceType.MANUAL)
+    defaults = {
+        "brand_name": "AcmeCorp",
+        "raw_text": "AcmeCorp test mention",
+        "source_type": SourceType.MANUAL,
+    }
     defaults.update(kwargs)
     return BrandMentionEvent(**defaults)
 
@@ -41,14 +46,19 @@ class FakeProducerClient:
 class TestDeduplicationConsumer:
     def _make_consumer(self, redis_mock=None):
         from apps.workers.consumers.deduplication import DeduplicationConsumer
+
         mock_kafka_consumer = MagicMock()
         producer = FakeProducerClient()
         redis = redis_mock or MagicMock()
-        return DeduplicationConsumer(
-            consumer=mock_kafka_consumer,
-            producer_client=producer,
-            redis_client=redis,
-        ), producer, redis
+        return (
+            DeduplicationConsumer(
+                consumer=mock_kafka_consumer,
+                producer_client=producer,
+                redis_client=redis,
+            ),
+            producer,
+            redis,
+        )
 
     def test_new_message_forwarded_to_enriched_topic(self):
         consumer, producer, redis = self._make_consumer()
@@ -91,6 +101,7 @@ class TestDeduplicationConsumer:
 class TestRoutingConsumer:
     def _make_consumer(self):
         from apps.workers.consumers.routing import RoutingConsumer
+
         mock_kafka_consumer = MagicMock()
         producer = FakeProducerClient()
         # Never connect: a Redis on localhost would remember events between test runs and
@@ -153,5 +164,6 @@ class TestTopics:
 
     def test_topics_frozen(self):
         from dataclasses import FrozenInstanceError
+
         with pytest.raises((FrozenInstanceError, TypeError)):
             Topics.BRAND_MENTIONS_RAW = "hacked"  # type: ignore[misc]

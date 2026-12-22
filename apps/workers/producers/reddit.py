@@ -8,11 +8,12 @@ a conservative 2-second delay between requests via tenacity.
 
 Reddit ToS: only public posts/comments are read. No private content.
 """
+
 from __future__ import annotations
 
 import time
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import structlog
 
@@ -52,6 +53,7 @@ class RedditProducer(BaseProducer):
             return None
         try:
             import praw
+
             return praw.Reddit(
                 client_id=cfg.client_id,
                 client_secret=cfg.client_secret,
@@ -70,15 +72,12 @@ class RedditProducer(BaseProducer):
                 self._fetch_via_public_api(subreddit)
 
     def _fetch_via_praw(self, subreddit_name: str) -> None:
-        import praw
         reddit = self._reddit  # type: ignore[union-attr]
         log = logger.bind(subreddit=subreddit_name, brand=self.config.brand_name)
         try:
             subreddit = reddit.subreddit(subreddit_name)
             query = self.config.brand_name
-            for submission in subreddit.search(
-                query, limit=self._reddit_config.limit, sort="new"
-            ):
+            for submission in subreddit.search(query, limit=self._reddit_config.limit, sort="new"):
                 if submission.score < self._reddit_config.min_score:
                     continue
                 raw_text = f"{submission.title}\n{submission.selftext}".strip()
@@ -89,7 +88,7 @@ class RedditProducer(BaseProducer):
                     title=submission.title,
                     source_url=f"https://reddit.com{submission.permalink}",
                     source_id=submission.id,
-                    published_at=datetime.fromtimestamp(submission.created_utc, tz=timezone.utc),
+                    published_at=datetime.fromtimestamp(submission.created_utc, tz=UTC),
                 )
                 self.emit(event)
         except Exception as exc:
@@ -124,7 +123,7 @@ class RedditProducer(BaseProducer):
                 if not raw_text:
                     continue
                 created = p.get("created_utc")
-                published_at = datetime.fromtimestamp(created, tz=timezone.utc) if created else None
+                published_at = datetime.fromtimestamp(created, tz=UTC) if created else None
                 event = self.make_event(
                     raw_text=raw_text,
                     title=title or None,

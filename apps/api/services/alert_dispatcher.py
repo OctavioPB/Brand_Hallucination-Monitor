@@ -7,13 +7,14 @@ Usage:
     dispatcher = AlertDispatcher(db_session, settings)
     await dispatcher.dispatch(alert)
 """
+
 from __future__ import annotations
 
 import hashlib
 import hmac
 import json
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
@@ -101,7 +102,9 @@ class AlertDispatcher:
         # Per-webhook circuit breaker (shared state via Redis key = webhook URL)
         try:
             import redis as redis_lib
+
             from apps.api.config import get_settings
+
             r = redis_lib.from_url(get_settings().redis_url)
         except Exception:
             r = None
@@ -116,7 +119,7 @@ class AlertDispatcher:
         try:
             await wh_breaker.async_call(_post)
             notification.status = "sent"
-            notification.sent_at = datetime.now(tz=timezone.utc)
+            notification.sent_at = datetime.now(tz=UTC)
             logger.info("Webhook delivered", webhook_id=str(wh.id), alert_id=str(alert.id))
         except CircuitOpenError:
             notification.status = "failed"
@@ -193,7 +196,7 @@ class AlertDispatcher:
         try:
             await self._slack_cb.async_call(_post_slack)
             notification.status = "sent"
-            notification.sent_at = datetime.now(tz=timezone.utc)
+            notification.sent_at = datetime.now(tz=UTC)
             logger.info("Slack alert delivered", alert_id=str(alert.id))
         except CircuitOpenError:
             notification.status = "failed"
@@ -230,7 +233,8 @@ class AlertDispatcher:
         email_recipients = [
             wh.url[7:]
             for wh in webhooks
-            if wh.url.startswith("mailto:") and self._severity_matches(alert.severity, wh.severity_filter)
+            if wh.url.startswith("mailto:")
+            and self._severity_matches(alert.severity, wh.severity_filter)
         ]
 
         if not email_recipients:
@@ -259,7 +263,7 @@ class AlertDispatcher:
 
             from apps.api.services.circuit_breaker import CircuitOpenError
 
-            async def _send_email() -> None:
+            async def _send_email(recipient: str = recipient) -> None:
                 async with httpx.AsyncClient(timeout=_TIMEOUT) as client:
                     resp = await client.post(
                         "https://api.resend.com/emails",
@@ -279,7 +283,7 @@ class AlertDispatcher:
             try:
                 await self._resend_cb.async_call(_send_email)
                 notification.status = "sent"
-                notification.sent_at = datetime.now(tz=timezone.utc)
+                notification.sent_at = datetime.now(tz=UTC)
                 logger.info("Email alert delivered", recipient=recipient, alert_id=str(alert.id))
             except CircuitOpenError:
                 notification.status = "failed"

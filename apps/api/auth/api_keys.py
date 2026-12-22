@@ -1,10 +1,11 @@
 """API key generation and management utilities."""
+
 from __future__ import annotations
 
 import hashlib
 import secrets
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime
 
 from fastapi import Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -56,6 +57,7 @@ def require_role(*allowed_roles: str):
     Usage:
         @router.delete("/{id}", dependencies=[Depends(require_role("admin"))])
     """
+
     async def _check(org_ctx: OrgContextDep) -> None:
         if org_ctx.role not in allowed_roles:
             raise HTTPException(

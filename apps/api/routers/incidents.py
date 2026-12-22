@@ -3,6 +3,7 @@
 Entries are append-only and hash-chained. The export is technical documentation of what
 was observed and when; it is not a legal opinion.
 """
+
 from __future__ import annotations
 
 import base64
@@ -11,6 +12,12 @@ from datetime import UTC, datetime
 from typing import Annotated, Any
 
 import structlog
+from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.concurrency import run_in_threadpool
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from apps.api.auth.context import OrgContextDep
 from apps.api.config import get_settings
 from apps.api.database import get_db
@@ -24,12 +31,7 @@ from apps.api.models.accuracy import (
 )
 from apps.api.models.probe_result import ProbeResultORM
 from apps.api.routers.brands import _get_brand_or_404
-from fastapi import APIRouter, Depends, HTTPException, status
-from fastapi.concurrency import run_in_threadpool
 from ml.safety.evidence import GENESIS, event_hash, request_timestamp, verify_chain
-from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = structlog.get_logger(__name__)
 
@@ -83,9 +85,7 @@ def _next_event(
 
 
 @router.get("", response_model=list[Incident])
-async def list_incidents(
-    brand_id: uuid.UUID, org_ctx: OrgContextDep, db: DbDep
-) -> list[Incident]:
+async def list_incidents(brand_id: uuid.UUID, org_ctx: OrgContextDep, db: DbDep) -> list[Incident]:
     await _get_brand_or_404(brand_id, org_ctx, db)
     rows = await db.scalars(
         select(IncidentORM)
@@ -103,17 +103,21 @@ async def create_incident(
     await _get_brand_or_404(brand_id, org_ctx, db)
     wanted = set(payload.finding_ids)
     rows = (
-        await db.execute(
-            select(ClaimFindingORM, ProbeResultORM)
-            .join(ProbeResultORM, ProbeResultORM.id == ClaimFindingORM.probe_result_id)
-            .where(
-                ClaimFindingORM.id.in_(wanted),
-                ClaimFindingORM.brand_id == brand_id,
-                ClaimFindingORM.organization_id == org_ctx.organization_id,
+        (
+            await db.execute(
+                select(ClaimFindingORM, ProbeResultORM)
+                .join(ProbeResultORM, ProbeResultORM.id == ClaimFindingORM.probe_result_id)
+                .where(
+                    ClaimFindingORM.id.in_(wanted),
+                    ClaimFindingORM.brand_id == brand_id,
+                    ClaimFindingORM.organization_id == org_ctx.organization_id,
+                )
+                .order_by(ProbeResultORM.probed_at, ClaimFindingORM.id)
             )
-            .order_by(ProbeResultORM.probed_at, ClaimFindingORM.id)
         )
-    ).tuples().all()
+        .tuples()
+        .all()
+    )
     if len(rows) != len(wanted):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Some claims were not found")
 
@@ -130,23 +134,28 @@ async def create_incident(
     await db.flush()
     last: IncidentEventORM | None = None
     for finding, probe in rows:
-        last = _next_event(incident.id, last, "evidence", {
-            "claim_id": str(finding.id),
-            "claim": finding.claim,
-            "quote": finding.quote,
-            "verdict": finding.verdict,
-            "fact": finding.fact_statement,
-            "confused_with": finding.confused_with,
-            "verified_by": probe.verified_by,
-            "reviewed_by_human": finding.human_is_false,
-            "model": probe.model_name,
-            "model_reported": probe.model_reported,
-            "mode": probe.mode,
-            "question": probe.probe_prompt,
-            "answer": probe.llm_response,
-            "citations": probe.citations or [],
-            "observed_at": probe.probed_at.isoformat(),
-        })
+        last = _next_event(
+            incident.id,
+            last,
+            "evidence",
+            {
+                "claim_id": str(finding.id),
+                "claim": finding.claim,
+                "quote": finding.quote,
+                "verdict": finding.verdict,
+                "fact": finding.fact_statement,
+                "confused_with": finding.confused_with,
+                "verified_by": probe.verified_by,
+                "reviewed_by_human": finding.human_is_false,
+                "model": probe.model_name,
+                "model_reported": probe.model_reported,
+                "mode": probe.mode,
+                "question": probe.probe_prompt,
+                "answer": probe.llm_response,
+                "citations": probe.citations or [],
+                "observed_at": probe.probed_at.isoformat(),
+            },
+        )
         db.add(last)
     await db.commit()
     logger.info("Incident opened", incident_id=str(incident.id), claims=len(rows))
@@ -164,10 +173,14 @@ async def add_event(
     """Add an entry, such as a notice sent to the provider. Entries cannot be edited."""
     incident = await _get_incident(db, org_ctx, brand_id, incident_id)
     events = await _events(db, incident_id)
-    db.add(_next_event(
-        incident_id, events[-1] if events else None, payload.event_type,
-        {"text": payload.text, "recipient": payload.recipient, "by": org_ctx.user_id},
-    ))
+    db.add(
+        _next_event(
+            incident_id,
+            events[-1] if events else None,
+            payload.event_type,
+            {"text": payload.text, "recipient": payload.recipient, "by": org_ctx.user_id},
+        )
+    )
     incident.status = _STATUS_AFTER.get(payload.event_type, incident.status)
     try:
         await db.commit()
@@ -196,12 +209,19 @@ async def timestamp_incident(
         raise HTTPException(
             status.HTTP_502_BAD_GATEWAY, "The timestamp authority did not answer correctly"
         ) from exc
-    db.add(_next_event(incident_id, last, "timestamp", {
-        "authority": tsa_url,
-        "sha256": last.hash,
-        "covers_until_seq": last.seq,
-        "response_base64": base64.b64encode(token).decode(),
-    }))
+    db.add(
+        _next_event(
+            incident_id,
+            last,
+            "timestamp",
+            {
+                "authority": tsa_url,
+                "sha256": last.hash,
+                "covers_until_seq": last.seq,
+                "response_base64": base64.b64encode(token).decode(),
+            },
+        )
+    )
     await db.commit()
     return Incident.model_validate(incident)
 

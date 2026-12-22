@@ -1,4 +1,5 @@
 """ApiKey ORM — hashed server-to-server API keys."""
+
 import uuid
 from datetime import datetime
 
@@ -23,6 +24,4 @@ class ApiKeyORM(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
-    __table_args__ = (
-        Index("ix_api_keys_org_active", "organization_id", "is_active"),
-    )
+    __table_args__ = (Index("ix_api_keys_org_active", "organization_id", "is_active"),)

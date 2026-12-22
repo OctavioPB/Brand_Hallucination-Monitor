@@ -7,11 +7,10 @@ Definition of Done from PLAN.md:
 > DAG runs end-to-end in < 5 min for 1000 events. SPS scores visible in DB.
 > Embedding costs logged. Zero duplicate vectors in Qdrant.
 """
-import json
+
 import time
-from decimal import Decimal
 from typing import Any
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 
@@ -19,14 +18,13 @@ from ml.embeddings.service import EmbeddingService, _sha256
 from ml.scoring.proximity import (
     aggregate_vectors,
     batch_score_brands,
-    calculate_sps,
     score_brand_vs_clusters,
 )
-
 
 # ---------------------------------------------------------------------------
 # Shared test infrastructure
 # ---------------------------------------------------------------------------
+
 
 class InMemoryRedis:
     """Redis mock supporting get/set/incrby/decrby/expire/delete."""
@@ -136,6 +134,7 @@ def _make_fake_openai(vectors_per_call: int = 0) -> Any:
 # Tests
 # ---------------------------------------------------------------------------
 
+
 class TestEmbeddingServiceIntegration:
     """Full service flow: items → cache check → OpenAI → cache write → result."""
 
@@ -204,8 +203,16 @@ class TestProximityPipeline:
     def _seed_clusters(self, qdrant: InMemoryQdrant) -> dict[str, list[float]]:
         clusters = [
             {"slug": "reliability", "display_name": "Reliability", "vector": [1.0] + [0.0] * 1535},
-            {"slug": "innovation", "display_name": "Innovation", "vector": [0.0, 1.0] + [0.0] * 1534},
-            {"slug": "pricing_value", "display_name": "Pricing", "vector": [0.0, 0.0, 1.0] + [0.0] * 1533},
+            {
+                "slug": "innovation",
+                "display_name": "Innovation",
+                "vector": [0.0, 1.0] + [0.0] * 1534,
+            },
+            {
+                "slug": "pricing_value",
+                "display_name": "Pricing",
+                "vector": [0.0, 0.0, 1.0] + [0.0] * 1533,
+            },
         ]
         qdrant.upsert_concept_vectors(clusters)
         return {c["slug"]: c["vector"] for c in clusters}
@@ -226,6 +233,7 @@ class TestProximityPipeline:
     def test_batch_1000_brand_vectors_scored(self) -> None:
         """1000 brand mentions across 10 brands × 6 clusters = 6000 SPS rows."""
         import random
+
         rng = random.Random(42)
 
         n_brands = 10
@@ -234,16 +242,14 @@ class TestProximityPipeline:
 
         brand_ids = [f"brand-{i:03d}" for i in range(n_brands)]
         cluster_vecs = {
-            f"cluster-{j}": [rng.gauss(0, 1) for _ in range(1536)]
-            for j in range(n_clusters)
+            f"cluster-{j}": [rng.gauss(0, 1) for _ in range(1536)] for j in range(n_clusters)
         }
 
         # Aggregate one vector per brand from 100 mentions
         brand_vectors: dict[str, list[float]] = {}
         for brand_id in brand_ids:
             mention_vecs = [
-                [rng.gauss(0, 1) for _ in range(1536)]
-                for _ in range(mentions_per_brand)
+                [rng.gauss(0, 1) for _ in range(1536)] for _ in range(mentions_per_brand)
             ]
             brand_vectors[brand_id] = aggregate_vectors(mention_vecs)
 
@@ -284,7 +290,9 @@ class TestEndToEndPipelineSimulation:
                 "brand_id": "brand-uuid-001",
                 "organization_id": "org-001",
                 "raw_text": f"AcmeCorp brand mention number {i} about reliability and innovation",
-                "content_hash": _sha256(f"AcmeCorp brand mention number {i} about reliability and innovation"),
+                "content_hash": _sha256(
+                    f"AcmeCorp brand mention number {i} about reliability and innovation"
+                ),
                 "source_type": "rss",
                 "brand_name_hint": "AcmeCorp",
                 "created_at": "2026-05-14T12:00:00Z",
@@ -337,15 +345,17 @@ class TestEndToEndPipelineSimulation:
         for event in events:
             h = event["content_hash"]
             if h in hash_to_vec:
-                points.append({
-                    "content_hash": h,
-                    "vector": hash_to_vec[h],
-                    "brand_id": event["brand_id"],
-                    "organization_id": event["organization_id"],
-                    "source_type": event["source_type"],
-                    "brand_name": event["brand_name_hint"],
-                    "created_at": event["created_at"],
-                })
+                points.append(
+                    {
+                        "content_hash": h,
+                        "vector": hash_to_vec[h],
+                        "brand_id": event["brand_id"],
+                        "organization_id": event["organization_id"],
+                        "source_type": event["source_type"],
+                        "brand_name": event["brand_name_hint"],
+                        "created_at": event["created_at"],
+                    }
+                )
         stored = qdrant.upsert_brand_vectors(points)
         assert stored == self.N_EVENTS
 

@@ -1,4 +1,5 @@
 """Unit tests for ml/scoring/proximity.py — pure math, no dependencies."""
+
 import math
 
 import pytest
@@ -58,6 +59,7 @@ class TestCalculateSPS:
 
     def test_score_in_zero_one_range(self) -> None:
         import random
+
         rng = random.Random(42)
         for _ in range(20):
             a = [rng.gauss(0, 1) for _ in range(_DIM)]
@@ -71,6 +73,7 @@ class TestCalculateSPS:
 
     def test_symmetry(self) -> None:
         import random
+
         rng = random.Random(7)
         a = [rng.gauss(0, 1) for _ in range(_DIM)]
         b = [rng.gauss(0, 1) for _ in range(_DIM)]
@@ -123,6 +126,7 @@ class TestScoreBrandVsClusters:
 class TestBatchScoreBrands:
     def test_all_brands_scored_vs_all_clusters(self) -> None:
         import random
+
         rng = random.Random(99)
         brands = {f"brand-{i}": [rng.gauss(0, 1) for _ in range(_DIM)] for i in range(3)}
         clusters = {f"cluster-{j}": [rng.gauss(0, 1) for _ in range(_DIM)] for j in range(2)}
@@ -130,7 +134,7 @@ class TestBatchScoreBrands:
         result = batch_score_brands(brands, clusters)
 
         assert set(result.keys()) == set(brands.keys())
-        for brand_id, scores in result.items():
+        for _brand_id, scores in result.items():
             assert set(scores.keys()) == set(clusters.keys())
             for score in scores.values():
                 assert 0.0 <= score <= 1.0

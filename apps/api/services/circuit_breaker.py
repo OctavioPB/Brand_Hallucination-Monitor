@@ -22,21 +22,23 @@ Usage:
     # Or directly:
     result = breaker.call(make_api_request)
 """
+
 from __future__ import annotations
 
+import contextlib
 import time
 from collections.abc import Callable
 from typing import Any, TypeVar
 
 import structlog
 from tenacity import (
+    AsyncRetrying,
     RetryError,
     retry,
     retry_if_exception_type,
     stop_after_attempt,
     wait_exponential,
 )
-from tenacity import AsyncRetrying
 
 logger = structlog.get_logger(__name__)
 
@@ -152,7 +154,7 @@ class CircuitBreaker:
             return result
         except RetryError as exc:
             self._on_failure()
-            raise exc.last_attempt.exception()  # type: ignore[union-attr]
+            raise exc.last_attempt.exception() from None  # type: ignore[union-attr]
         except Exception:
             self._on_failure()
             raise
@@ -186,7 +188,7 @@ class CircuitBreaker:
             return result
         except RetryError as exc:
             self._on_failure()
-            raise exc.last_attempt.exception()  # type: ignore[union-attr]
+            raise exc.last_attempt.exception() from None  # type: ignore[union-attr]
         except Exception:
             self._on_failure()
             raise
@@ -230,11 +232,10 @@ class CircuitBreaker:
             failures=failures,
             threshold=self._failure_threshold,
         )
-        if failures >= self._failure_threshold:
-            if self._get_state() != _OPEN:
-                logger.error("Circuit breaker OPEN", name=self._name, failures=failures)
-                self._set_state(_OPEN)
-                self._set_open_at(time.time())
+        if failures >= self._failure_threshold and self._get_state() != _OPEN:
+            logger.error("Circuit breaker OPEN", name=self._name, failures=failures)
+            self._set_state(_OPEN)
+            self._set_open_at(time.time())
 
     # ------------------------------------------------------------------
     # Redis helpers (fall back to local state on Redis failure)
@@ -253,10 +254,8 @@ class CircuitBreaker:
         self._local_state = state
         if self._redis is None:
             return
-        try:
+        with contextlib.suppress(Exception):
             self._redis.set(self._state_key, state, ex=self._recovery_timeout * 10)
-        except Exception:
-            pass
 
     def _get_failures(self) -> int:
         if self._redis is None:
@@ -271,10 +270,8 @@ class CircuitBreaker:
         self._local_failures = n
         if self._redis is None:
             return
-        try:
+        with contextlib.suppress(Exception):
             self._redis.set(self._failures_key, n, ex=self._window_seconds)
-        except Exception:
-            pass
 
     def _increment_failures(self) -> int:
         self._local_failures += 1
@@ -302,22 +299,21 @@ class CircuitBreaker:
         self._local_open_at = ts
         if self._redis is None:
             return
-        try:
-            self._redis.set(
-                self._open_at_key, ts, ex=self._recovery_timeout * 10
-            )
-        except Exception:
-            pass
+        with contextlib.suppress(Exception):
+            self._redis.set(self._open_at_key, ts, ex=self._recovery_timeout * 10)
 
 
 # ---------------------------------------------------------------------------
 # Pre-built breakers — import these in service modules
 # ---------------------------------------------------------------------------
 
+
 def _build_redis() -> Any:
     try:
         import redis as redis_lib
+
         from apps.api.config import get_settings
+
         return redis_lib.from_url(get_settings().redis_url)
     except Exception:
         return None

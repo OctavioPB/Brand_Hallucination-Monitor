@@ -1,26 +1,25 @@
 """Unit tests for ReportGenerator service."""
+
 from __future__ import annotations
 
 import uuid
-from datetime import date, datetime, timezone
-from decimal import Decimal
+from datetime import UTC, date, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from apps.api.models.report import ReportORM
 from apps.api.services.report_generator import (
+    _RECOMMENDED_ACTIONS,
+    _SPS_WARN,
     ClusterSPS,
     ReportContent,
     ReportGenerator,
-    _RECOMMENDED_ACTIONS,
-    _SPS_WARN,
 )
-
 
 # ---------------------------------------------------------------------------
 # ClusterSPS helpers
 # ---------------------------------------------------------------------------
+
 
 class TestClusterSPS:
     def test_delta_positive(self) -> None:
@@ -48,6 +47,7 @@ class TestClusterSPS:
 # ReportContent.to_dict
 # ---------------------------------------------------------------------------
 
+
 class TestReportContentToDict:
     def test_round_trips_all_fields(self) -> None:
         ws = date(2026, 5, 5)
@@ -62,7 +62,15 @@ class TestReportContentToDict:
             week_start=ws,
             week_end=we,
             clusters=clusters,
-            top_hallucinations=[{"model_name": "gpt-4o", "hallucinations_detected": 2, "probe_prompt": "test", "cost_usd": 0.01, "probed_at": "2026-05-08T00:00:00"}],
+            top_hallucinations=[
+                {
+                    "model_name": "gpt-4o",
+                    "hallucinations_detected": 2,
+                    "probe_prompt": "test",
+                    "cost_usd": 0.01,
+                    "probed_at": "2026-05-08T00:00:00",
+                }
+            ],
             total_probes=10,
             total_hallucinations=2,
             active_alerts=1,
@@ -91,6 +99,7 @@ class TestReportContentToDict:
 # Recommended action selection
 # ---------------------------------------------------------------------------
 
+
 class TestRecommendedActions:
     def test_low_sps_triggers_recommendation(self) -> None:
         """A cluster score below _SPS_WARN should produce a recommendation."""
@@ -105,7 +114,9 @@ class TestRecommendedActions:
             if cluster.current_score < _SPS_WARN and cluster.slug in _RECOMMENDED_ACTIONS:
                 recommended.append(_RECOMMENDED_ACTIONS[cluster.slug])
         assert len(recommended) == 1
-        assert "reliability" in recommended[0].lower() or "success stories" in recommended[0].lower()
+        assert (
+            "reliability" in recommended[0].lower() or "success stories" in recommended[0].lower()
+        )
 
     def test_all_clusters_healthy_no_recommendation(self) -> None:
         c = ClusterSPS("reliability", current_score=0.80, previous_score=0.75)
@@ -117,6 +128,7 @@ class TestRecommendedActions:
 # ---------------------------------------------------------------------------
 # PDF rendering — graceful fallback when reportlab absent
 # ---------------------------------------------------------------------------
+
 
 class TestRenderPDF:
     def test_empty_bytes_when_reportlab_missing(self) -> None:
@@ -143,6 +155,7 @@ class TestRenderPDF:
 # _latest_sps_per_cluster aggregation
 # ---------------------------------------------------------------------------
 
+
 class TestLatestSPSPerCluster:
     @pytest.mark.asyncio
     async def test_returns_latest_per_slug(self) -> None:
@@ -152,17 +165,17 @@ class TestLatestSPSPerCluster:
         row1 = MagicMock(spec=SPSScoreORM)
         row1.intent_cluster_slug = "reliability"
         row1.score = 0.80
-        row1.calculated_at = datetime(2026, 5, 10, tzinfo=timezone.utc)
+        row1.calculated_at = datetime(2026, 5, 10, tzinfo=UTC)
 
         row2 = MagicMock(spec=SPSScoreORM)
         row2.intent_cluster_slug = "reliability"
         row2.score = 0.70
-        row2.calculated_at = datetime(2026, 5, 9, tzinfo=timezone.utc)
+        row2.calculated_at = datetime(2026, 5, 9, tzinfo=UTC)
 
         row3 = MagicMock(spec=SPSScoreORM)
         row3.intent_cluster_slug = "innovation"
         row3.score = 0.55
-        row3.calculated_at = datetime(2026, 5, 10, tzinfo=timezone.utc)
+        row3.calculated_at = datetime(2026, 5, 10, tzinfo=UTC)
 
         # Simulate already-sorted desc order (row1 before row2 for same slug)
         scalars_mock = MagicMock()
@@ -177,8 +190,8 @@ class TestLatestSPSPerCluster:
         gen = ReportGenerator(db)
         result = await gen._latest_sps_per_cluster(
             brand_id=uuid.uuid4(),
-            since=datetime(2026, 5, 9, tzinfo=timezone.utc),
-            until=datetime(2026, 5, 11, tzinfo=timezone.utc),
+            since=datetime(2026, 5, 9, tzinfo=UTC),
+            until=datetime(2026, 5, 11, tzinfo=UTC),
         )
 
         assert result["reliability"] == pytest.approx(0.80)

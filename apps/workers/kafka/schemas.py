@@ -3,11 +3,12 @@
 These are the Python-native representation of every Kafka event. Producers
 build these objects; consumers parse raw bytes into these objects.
 """
+
 from __future__ import annotations
 
 import hashlib
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from enum import StrEnum
 
 from pydantic import BaseModel, Field, field_validator
@@ -47,19 +48,17 @@ class BrandMentionEvent(BaseModel):
     """Matches brand_mention_event.avsc — published to brand.mentions.raw."""
 
     event_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    brand_id: str = ""                 # set by enrichment consumer; empty until enriched
+    brand_id: str = ""  # set by enrichment consumer; empty until enriched
     brand_name: str
-    organization_id: str = ""          # set by enrichment consumer
+    organization_id: str = ""  # set by enrichment consumer
     source_type: SourceType
     source_url: str | None = None
     source_id: str | None = None
     title: str | None = None
     raw_text: str
-    content_hash: str = ""             # auto-computed from raw_text if empty
-    published_at: int | None = None    # epoch ms
-    ingested_at: int = Field(
-        default_factory=lambda: int(datetime.now(timezone.utc).timestamp() * 1000)
-    )
+    content_hash: str = ""  # auto-computed from raw_text if empty
+    published_at: int | None = None  # epoch ms
+    ingested_at: int = Field(default_factory=lambda: int(datetime.now(UTC).timestamp() * 1000))
     schema_version: str = "1.0.0"
 
     def model_post_init(self, __context: object) -> None:
@@ -77,7 +76,7 @@ class BrandMentionEvent(BaseModel):
         source_id: str | None = None,
         title: str | None = None,
         published_at: datetime | None = None,
-    ) -> "BrandMentionEvent":
+    ) -> BrandMentionEvent:
         return cls(
             brand_name=brand_name,
             raw_text=raw_text,
@@ -105,9 +104,7 @@ class CompetitorMentionEvent(BaseModel):
     content_hash: str = ""
     sentiment_hint: SentimentHint = SentimentHint.UNKNOWN
     published_at: int | None = None
-    ingested_at: int = Field(
-        default_factory=lambda: int(datetime.now(timezone.utc).timestamp() * 1000)
-    )
+    ingested_at: int = Field(default_factory=lambda: int(datetime.now(UTC).timestamp() * 1000))
     schema_version: str = "1.0.0"
 
     def model_post_init(self, __context: object) -> None:
@@ -131,9 +128,7 @@ class ReviewEvent(BaseModel):
     source_url: str | None = None
     content_hash: str = ""
     published_at: int | None = None
-    ingested_at: int = Field(
-        default_factory=lambda: int(datetime.now(timezone.utc).timestamp() * 1000)
-    )
+    ingested_at: int = Field(default_factory=lambda: int(datetime.now(UTC).timestamp() * 1000))
     schema_version: str = "1.0.0"
 
     @field_validator("rating")

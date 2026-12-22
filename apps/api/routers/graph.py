@@ -1,4 +1,5 @@
 """Graph API router — 4 typed endpoints over the Neo4j knowledge graph."""
+
 import asyncio
 from typing import Annotated
 

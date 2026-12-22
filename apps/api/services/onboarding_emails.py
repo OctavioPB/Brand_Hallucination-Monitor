@@ -1,4 +1,5 @@
 """Onboarding email sequence via Resend — D+0, D+3, D+7."""
+
 from __future__ import annotations
 
 import structlog
@@ -86,6 +87,7 @@ The hallucin8 team
 # Delivery
 # ---------------------------------------------------------------------------
 
+
 async def _send_via_resend(
     to: str,
     subject: str,
@@ -94,7 +96,9 @@ async def _send_via_resend(
     """Send a plain-text email via the Resend API."""
     try:
         import httpx
+
         from apps.api.config import get_settings
+
         settings = get_settings()
 
         if not settings.resend_api_key:
@@ -124,6 +128,7 @@ async def _send_via_resend(
 async def send_welcome_email(to: str, org_name: str, raw_api_key: str) -> None:
     """D+0: send immediately after signup."""
     from apps.api.config import get_settings
+
     settings = get_settings()
     dashboard_url = "http://localhost:3000"  # overrideable via env in prod
 

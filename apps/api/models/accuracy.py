@@ -1,9 +1,9 @@
 """ORM models and schemas for answer accuracy: claims, prompts, corrections, incidents."""
+
 import uuid
 from datetime import datetime
 from typing import Any, Literal
 
-from apps.api.database import Base
 from pydantic import BaseModel, Field
 from sqlalchemy import (
     JSON,
@@ -20,8 +20,14 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 
+from apps.api.database import Base
+
 Topic = Literal[
-    "reliability", "innovation", "pricing_value", "market_leadership", "compliance",
+    "reliability",
+    "innovation",
+    "pricing_value",
+    "market_leadership",
+    "compliance",
     "support_quality",
 ]
 
@@ -49,8 +55,10 @@ class ClaimFindingORM(_BrandOwned, Base):
 
     brand_id: Mapped[uuid.UUID] = _brand_fk()
     probe_result_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("probe_results.id", ondelete="CASCADE"),
-        nullable=False, index=True,
+        UUID(as_uuid=True),
+        ForeignKey("probe_results.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
     )
     claim: Mapped[str] = mapped_column(Text, nullable=False)
     quote: Mapped[str] = mapped_column(Text, nullable=False)
@@ -113,8 +121,10 @@ class IncidentEventORM(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     incident_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("incidents.id", ondelete="CASCADE"),
-        nullable=False, index=True,
+        UUID(as_uuid=True),
+        ForeignKey("incidents.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
     )
     seq: Mapped[int] = mapped_column(Integer, nullable=False)
     event_type: Mapped[str] = mapped_column(String(32), nullable=False)

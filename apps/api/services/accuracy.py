@@ -4,6 +4,7 @@ Everything is computed from verified answers (`verified_by` set). The headline m
 the share of answers with at least one wrong claim, with an interval that accounts for
 repeated answers to the same question being correlated.
 """
+
 from __future__ import annotations
 
 import uuid
@@ -12,6 +13,8 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
+
+from sqlalchemy import Select, select
 
 from apps.api.models.accuracy import ClaimFindingORM
 from apps.api.models.probe_result import ProbeResultORM
@@ -28,7 +31,6 @@ from ml.stats.rates import (
     two_rate_p_value,
     wilson_interval,
 )
-from sqlalchemy import Select, select
 
 # Below this an interval is too wide to be worth showing as a trend or an effect.
 MIN_ANSWERS = 20
@@ -72,8 +74,18 @@ def answers_query(
     p, c = ProbeResultORM, ClaimFindingORM
     query = (
         select(
-            p.id, p.model_name, p.mode, p.prompt_key, p.is_control, p.scan_job_id, p.probed_at,
-            c.verdict, c.topic, c.stance, c.fact_id, c.confused_with,
+            p.id,
+            p.model_name,
+            p.mode,
+            p.prompt_key,
+            p.is_control,
+            p.scan_job_id,
+            p.probed_at,
+            c.verdict,
+            c.topic,
+            c.stance,
+            c.fact_id,
+            c.confused_with,
         )
         .outerjoin(c, c.probe_result_id == p.id)
         .where(
@@ -96,9 +108,7 @@ def group_answers(rows: Iterable[Any]) -> list[Answer]:
                 r.model_name, r.mode, r.prompt_key or "", r.is_control, r.scan_job_id, at
             )
         if r.verdict is not None:
-            answer.claims.append(
-                Claim(r.verdict, r.topic, r.stance, r.fact_id, r.confused_with)
-            )
+            answer.claims.append(Claim(r.verdict, r.topic, r.stance, r.fact_id, r.confused_with))
     return list(answers.values())
 
 
@@ -156,16 +166,18 @@ def diagnose(answers: Sequence[Answer]) -> list[dict[str, Any]]:
             continue
         variants = Counter(a.errors for a in group)
         repeated, count = Counter(e for a in group for e in a.errors).most_common(1)[0]
-        result.append({
-            "model": model,
-            "mode": mode,
-            "prompt_key": prompt_key,
-            "answers": len(group),
-            "wrong_answers": wrong,
-            "variation": round(normalised_entropy(list(variants.values())), 3),
-            "main_error": repeated,
-            "diagnosis": "repeated_error" if count / len(group) >= 0.6 else "unstable_answers",
-        })
+        result.append(
+            {
+                "model": model,
+                "mode": mode,
+                "prompt_key": prompt_key,
+                "answers": len(group),
+                "wrong_answers": wrong,
+                "variation": round(normalised_entropy(list(variants.values())), 3),
+                "main_error": repeated,
+                "diagnosis": "repeated_error" if count / len(group) >= 0.6 else "unstable_answers",
+            }
+        )
     return sorted(result, key=lambda r: -r["wrong_answers"] / r["answers"])
 
 
@@ -189,18 +201,14 @@ def changes(
         new, old = error_rate(after), error_rate(before)
         if not new or not old or min(new.n, old.n) < MIN_ANSWERS:
             continue
-        rows.append(
-            {"model": model, "mode": mode, "before": old.to_dict(), "after": new.to_dict()}
-        )
+        rows.append({"model": model, "mode": mode, "before": old.to_dict(), "after": new.to_dict()})
         p_values.append(two_rate_p_value(new, old))
     for row, p, significant in zip(rows, p_values, benjamini_hochberg(p_values), strict=True):
         row["p_value"], row["significant"] = round(p, 4), significant
     return rows
 
 
-def _same_questions(
-    a: Sequence[Answer], b: Sequence[Answer]
-) -> tuple[list[Answer], list[Answer]]:
+def _same_questions(a: Sequence[Answer], b: Sequence[Answer]) -> tuple[list[Answer], list[Answer]]:
     def key(x: Answer) -> tuple[str, str, str]:
         return x.model, x.mode, x.prompt_key
 

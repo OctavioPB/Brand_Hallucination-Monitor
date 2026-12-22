@@ -1,4 +1,5 @@
 """Competitor management endpoints."""
+
 from __future__ import annotations
 
 import uuid
@@ -42,6 +43,7 @@ async def _get_brand_or_404(
 # GET /api/v1/brands/{brand_id}/competitors
 # ---------------------------------------------------------------------------
 
+
 @router.get("/{brand_id}/competitors", response_model=list[Competitor])
 async def list_competitors(
     brand_id: uuid.UUID,
@@ -62,6 +64,7 @@ async def list_competitors(
 # ---------------------------------------------------------------------------
 # POST /api/v1/brands/{brand_id}/competitors
 # ---------------------------------------------------------------------------
+
 
 @router.post(
     "/{brand_id}/competitors",
@@ -99,6 +102,7 @@ async def add_competitor(
 # ---------------------------------------------------------------------------
 # DELETE /api/v1/brands/{brand_id}/competitors/{competitor_id}
 # ---------------------------------------------------------------------------
+
 
 @router.delete("/{brand_id}/competitors/{competitor_id}")
 async def remove_competitor(

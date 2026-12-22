@@ -1,4 +1,5 @@
 """Alert management endpoints."""
+
 from __future__ import annotations
 
 import uuid
@@ -25,6 +26,7 @@ DbDep = Annotated[AsyncSession, Depends(get_db)]
 # ---------------------------------------------------------------------------
 # Pydantic schemas
 # ---------------------------------------------------------------------------
+
 
 class AlertResponse(BaseModel):
     model_config = {"from_attributes": True}
@@ -59,6 +61,7 @@ class WebhookResponse(BaseModel):
 # ---------------------------------------------------------------------------
 # GET /api/v1/alerts
 # ---------------------------------------------------------------------------
+
 
 @router.get("", response_model=list[AlertResponse])
 async def list_alerts(
@@ -105,6 +108,7 @@ async def list_alerts(
 # PATCH /api/v1/alerts/{alert_id}/acknowledge
 # ---------------------------------------------------------------------------
 
+
 @router.patch("/{alert_id}/acknowledge", response_model=AlertResponse)
 async def acknowledge_alert(
     alert_id: uuid.UUID,
@@ -142,6 +146,7 @@ async def acknowledge_alert(
 # POST /api/v1/alerts/webhooks
 # ---------------------------------------------------------------------------
 
+
 @router.post(
     "/webhooks",
     response_model=WebhookResponse,
@@ -177,6 +182,7 @@ async def register_webhook(
 # ---------------------------------------------------------------------------
 # GET /api/v1/alerts/webhooks
 # ---------------------------------------------------------------------------
+
 
 @router.get("/webhooks", response_model=list[WebhookResponse])
 async def list_webhooks(org_ctx: OrgContextDep, db: DbDep) -> list[WebhookResponse]:

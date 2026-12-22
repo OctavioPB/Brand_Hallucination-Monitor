@@ -1,4 +1,5 @@
 """Scan job endpoints — trigger and monitor on-demand scans."""
+
 from __future__ import annotations
 
 import uuid
@@ -38,6 +39,7 @@ async def _verify_brand_access(
 # POST /api/v1/scan-jobs
 # ---------------------------------------------------------------------------
 
+
 @router.post("", response_model=ScanJob, status_code=status.HTTP_202_ACCEPTED)
 async def trigger_scan_job(
     payload: ScanJobCreate,
@@ -64,6 +66,7 @@ async def trigger_scan_job(
     # Best-effort Celery enqueue — fail-open so the job record is always created
     try:
         from apps.workers.tasks.scan import run_scan_job
+
         run_scan_job.delay(str(job.id), payload.job_type)
         logger.info(
             "Scan job enqueued",
@@ -80,6 +83,7 @@ async def trigger_scan_job(
 # ---------------------------------------------------------------------------
 # GET /api/v1/scan-jobs/{job_id}
 # ---------------------------------------------------------------------------
+
 
 @router.get("/{job_id}", response_model=ScanJob)
 async def get_scan_job(

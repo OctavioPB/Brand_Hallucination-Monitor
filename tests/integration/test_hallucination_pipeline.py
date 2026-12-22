@@ -7,6 +7,7 @@ regulatory_claim and competitor_confusion cases.
 DoD gate: precision > 0.85 on 3 TP cases out of 3 expected positives
 (fixture-004 expects 0 hallucinations, counted separately as true negatives).
 """
+
 from __future__ import annotations
 
 import json
@@ -33,9 +34,7 @@ def classifier() -> HallucinationClassifier:
     return HallucinationClassifier()
 
 
-def _classify_fixture(
-    classifier: HallucinationClassifier, case: dict[str, Any]
-) -> list[Any]:
+def _classify_fixture(classifier: HallucinationClassifier, case: dict[str, Any]) -> list[Any]:
     manifest = BrandManifest(**case["manifest"])
     return classifier.classify(
         response_text=case["llm_response"],
@@ -50,6 +49,7 @@ def _classify_fixture(
 # Fixture 001 — false attribute (no embedding_fn → false_attribute skipped)
 # We only check that no *other* spurious detections fire.
 # ---------------------------------------------------------------------------
+
 
 class TestFixture001FalseAttribute:
     def test_no_regulatory_false_positive(
@@ -72,6 +72,7 @@ class TestFixture001FalseAttribute:
 # ---------------------------------------------------------------------------
 # Fixture 002 — competitor confusion
 # ---------------------------------------------------------------------------
+
 
 class TestFixture002CompetitorConfusion:
     def test_detects_competitor_confusion(
@@ -106,6 +107,7 @@ class TestFixture002CompetitorConfusion:
 # ---------------------------------------------------------------------------
 # Fixture 003 — regulatory claim
 # ---------------------------------------------------------------------------
+
 
 class TestFixture003RegulatoryClaim:
     def test_detects_hipaa(
@@ -145,6 +147,7 @@ class TestFixture003RegulatoryClaim:
 # Fixture 004 — clean response (zero false positives)
 # ---------------------------------------------------------------------------
 
+
 class TestFixture004CleanResponse:
     def test_no_regulatory_false_positive(
         self, classifier: HallucinationClassifier, fixtures: list[dict[str, Any]]
@@ -166,6 +169,7 @@ class TestFixture004CleanResponse:
 # ---------------------------------------------------------------------------
 # End-to-end precision gate
 # ---------------------------------------------------------------------------
+
 
 class TestEndToEndPrecision:
     def test_precision_exceeds_threshold(
@@ -189,7 +193,8 @@ class TestEndToEndPrecision:
                 expected_type = expected["hallucination_type"]
                 min_rank = _SEVERITY_RANK[expected["min_severity"]]
                 matching = [
-                    r for r in results
+                    r
+                    for r in results
                     if r.hallucination_type == expected_type
                     and _SEVERITY_RANK[r.severity] >= min_rank
                 ]

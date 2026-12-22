@@ -1,4 +1,5 @@
 """Structlog configuration — JSON output with request ID propagation."""
+
 import logging
 import sys
 
